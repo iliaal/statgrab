@@ -282,6 +282,14 @@ and code, and the function returns `false`. The OO surface follows the
 same convention. Argument-count violations on no-arg functions throw
 `ArgumentCountError`.
 
+An unsupported `$source` for `sg_cpu_percent_usage()` / `Statgrab::cpu()`
+(anything but the three `CPU_PERCENT_*` values) or `$sort_order` for
+`sg_process_stats()` / `Statgrab::processes()` (anything but `null` and
+the eight `SORT_*` values) also emits `E_WARNING` and returns `false`. The
+sort check runs before the `$num_entries` check. These are not libstatgrab
+errors, so they leave `sg_error_details()` / `Statgrab::errorDetails()`
+unchanged.
+
 `sg_set_valid_filesystems()` and `Statgrab::setValidFilesystems()` throw
 instead of warning on bad input: `ValueError` on an empty array or an
 entry containing NUL bytes, `TypeError` on a non-string entry. A
