@@ -161,7 +161,7 @@ sg_page_stats_diff(): array|false
 sg_process_count(): array|false           // total, running, sleeping, stopped, zombie
 sg_process_stats(?int $sort_order = null, int $num_entries = 0): array|false  // $num_entries 0 or > count returns all entries; negative throws ValueError
 sg_user_stats(): array|false              // [{login_name, device, pid, login_time, ...}]
-sg_network_iface_stats(): array|false     // [ifname => {speed, duplex, active}]
+sg_network_iface_stats(): array|false     // [ifname => {speed, factor, duplex, active}]; speed * factor = bits/s, speed 0 = unknown
 // 2.1 additions:
 sg_valid_filesystems(): array|false       // list of fs-type strings libstatgrab treats as "real"
 sg_set_valid_filesystems(array $filesystems): bool  // subsequent sg_fs_stats() only returns these fs_type values

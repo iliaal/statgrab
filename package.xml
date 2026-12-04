@@ -83,9 +83,12 @@ See CHANGELOG.md for the full list.
    <file name="LICENSE"                 role="doc" />
    <file name="LICENSE.libstatgrab"     role="doc" />
    <dir name="tests">
+    <file name="iface-speed.sh" role="test" />
     <file name="named-rows.sh" role="test" />
     <dir name="fixtures">
      <file name="fail-meminfo.c" role="test" />
+     <file name="iface-speed.c" role="test" />
+     <file name="iface-speed.php" role="test" />
      <file name="many-rows.c" role="test" />
      <file name="named-rows.c" role="test" />
      <file name="named-rows.php" role="test" />

@@ -397,7 +397,10 @@ static void php_sg_iface(zval *return_value)
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
 		zval row;
 		array_init(&row);
-		PHP_SG_ADD_LONG(&row, "speed",   ifs[i].speed);
+		/* Linux ethtool reports an unknown link speed as SPEED_UNKNOWN,
+		 * (__u32)-1; return 0, as for an interface without ethtool. */
+		PHP_SG_ADD_LONG(&row, "speed",
+			ifs[i].speed == 0xFFFFFFFFULL ? 0 : ifs[i].speed);
 		PHP_SG_ADD_LONG(&row, "factor",  ifs[i].factor);
 		PHP_SG_ADD_LONG(&row, "duplex",  ifs[i].duplex);
 		PHP_SG_ADD_BOOL(&row, "active",  ifs[i].up == SG_IFACE_UP);
