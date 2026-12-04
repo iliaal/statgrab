@@ -93,6 +93,9 @@ jobs:
       - name: Test numeric device and interface names
         run: sh tests/named-rows.sh
 
+      - name: Test unknown interface link speed
+        run: sh tests/iface-speed.sh
+
       - name: Stop row loops at memory_limit
         run: sh tests/oom-rows.sh "$(which php)"
 
