@@ -79,9 +79,11 @@ sudo make install
 
 Then add `extension=statgrab` to your `php.ini`.
 
-`config.m4` finds libstatgrab through `pkg-config` first, then falls back
-to a path probe (`/usr` and `/usr/local`). Pass
-`--with-statgrab=<prefix>` to point at a custom install.
+With plain `--with-statgrab`, configure tries `pkg-config` first, then
+looks under `/usr/local` and `/usr`, in that order. An explicit
+`--with-statgrab=<prefix>` skips `pkg-config` and looks for `statgrab.h`
+in `<prefix>/include` and the library in `<prefix>/lib` by default.
+If the library is in `<prefix>/lib64`, also pass `--with-libdir=lib64`.
 
 ### Bundled libstatgrab (statically linked, leak-fixed)
 
