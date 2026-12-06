@@ -10,6 +10,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 - `sg_network_iface_stats()` and `Statgrab::interfaces()` return `speed` 0 instead of 4294967295 for a Linux interface whose driver reports an unknown link speed.
 
+### Changed
+
+- Bundled libstatgrab reads Linux disk counters faster by scanning ordinary
+  `/proc/diskstats` rows directly. Device names and byte counts are unchanged.
+
 ## [2.3.3] - 2026-11-27
 
 ### Security

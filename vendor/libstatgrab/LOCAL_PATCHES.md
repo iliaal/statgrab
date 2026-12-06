@@ -107,6 +107,17 @@ rows=0` and 18 foreign regex calls; with it, real rows and 0 foreign calls.
 
 Local only; not submitted upstream.
 
+### 0009-linux-diskstats-decimal-scan.patch (2026-12-06)
+
+`src/libstatgrab/disk_stats.c` — decode conventional Linux `/proc/diskstats`
+records without repeatedly invoking scanf for fields that are only skipped.
+Unusual formatting and counters with 20 or more digits still use the
+original scanner. Both total and diff reads use this path; other platforms
+and system libstatgrab builds are unchanged. `tests/c/diskstats.sh` exercises
+the ordinary and fallback records through the public libstatgrab reader.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

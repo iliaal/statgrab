@@ -1,0 +1,78 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 00bd5a3..4f428d6 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -5,6 +5,8 @@
+  * Copyright (C) 2003-2019 Tim Bishop
+  * Copyright (C) 2003-2013 Adam Sampson
+  * Copyright (C) 2012-2019 Jens Rehsack
++ *
++ * Local change (2026-12-06): fast path for Linux disk counters.
+  * 
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+@@ -1298,6 +1300,54 @@ typedef struct {
+ static const char *disk_devs_in[] = { "/dev/dsk", "/dev/disk" };
+ #endif
+ 
++#ifdef LINUX
++/* Linux writes unsigned decimal counters with ASCII horizontal separators.
++ * Leave unusual records to the existing scanf parser. */
++static int
++sg_parse_linux_diskstats(const char *p, char name[100],
++                         unsigned long long *read_sectors, unsigned long long *write_sectors) {
++	size_t field;
++	for (field = 0; field < 10; ++field) {
++		const char *start;
++		while (*p == ' ' || *p == '\t') {
++			++p;
++		}
++		start = p;
++		if (field == 2) {
++			size_t len = strcspn(p, " \t\r\n\f\v");
++			if (len == 0 || len >= 100) {
++				return 0;
++			}
++			memcpy(name, p, len);
++			name[len] = '\0';
++			p += len;
++		} else if (field == 5 || field == 9) {
++			unsigned long long value = 0;
++			while (*p >= '0' && *p <= '9') {
++				/* At most 19 digits always fit in unsigned long long. */
++				if (p - start == 19) {
++					return 0;
++				}
++				value = value * 10 + (unsigned)(*p++ - '0');
++			}
++			if (field == 5) {
++				*read_sectors = value;
++			} else {
++				*write_sectors = value;
++			}
++		} else {
++			while (*p >= '0' && *p <= '9') {
++				++p;
++			}
++		}
++		if (p == start || (field != 9 && *p != ' ' && *p != '\t')) {
++			return 0;
++		}
++	}
++	return 1;
++}
++#endif
++
+ static sg_error
+ sg_get_disk_io_stats_int( sg_vector **disk_io_stats_vector_ptr ) {
+ 	size_t num_diskio = 0;
+@@ -1857,7 +1907,8 @@ sg_get_disk_io_stats_int( sg_vector **disk_io_stats_vector_ptr ) {
+ 		char name[100];
+ 		unsigned long long rsect, wsect;
+ 
+-		int nr = sscanf(line_buf, format, name, &rsect, &wsect);
++		int nr = sg_parse_linux_diskstats(line_buf, name, &rsect, &wsect)
++		    ? 3 : sscanf(line_buf, format, name, &rsect, &wsect);
+ 		if( nr != 3 )
+ 			continue;
+ 

@@ -93,7 +93,8 @@ distribution packages of 0.92.1 still lack, plus local patches (see
 `vendor/libstatgrab/LOCAL_PATCHES.md`) for two undefined shifts, a
 lost mount-table error, a crash when a thread exits after the extension
 unloads, and network and filesystem stats that come back empty when PHP
-links oniguruma. A Git checkout does not include the generated
+links oniguruma. The bundled build also reads Linux disk counters faster.
+A Git checkout does not include the generated
 libstatgrab `configure` script, so generate it with `autoreconf` first.
 This requires Autoconf, Automake, and Libtool in addition to the usual
 C compiler, Make, and PHP development tools (on Debian/Ubuntu, install
