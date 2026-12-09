@@ -12,6 +12,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Bundled libstatgrab scans only the needed memory and swap rows in `/proc/meminfo` on Linux and Cygwin. On Linux x86-64, `sg_memory_stats()` fell from 9.18 to 4.68 µs and `sg_swap_stats()` from 5.18 to 3.98 µs per poll. Counters are unchanged.
 - Bundled libstatgrab reads Linux disk counters faster by scanning ordinary
   `/proc/diskstats` rows directly. Device names and byte counts are unchanged.
 

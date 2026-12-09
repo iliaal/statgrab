@@ -164,6 +164,7 @@ jobs:
           ./configure --enable-static --disable-shared --without-ncurses --with-pic
           make -j"$(nproc)"
           cd "$GITHUB_WORKSPACE"
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/meminfo.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/diff-shrink.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/cmdline-title.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/fs-setmntent.sh

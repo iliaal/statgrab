@@ -5,6 +5,8 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ *
+ * Local change (2026-12-09): select meminfo rows before scanning their values.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -87,7 +89,7 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
 # endif
 #elif defined(LINUX) || defined(CYGWIN)
 #define LINE_BUF_SIZE 256
-	char *line_ptr, line_buf[LINE_BUF_SIZE];
+	char line_buf[LINE_BUF_SIZE];
 	long long value;
 	FILE *f;
 #elif defined(HAVE_HOST_STATISTICS) || defined(HAVE_HOST_STATISTICS64)
@@ -216,16 +218,21 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
 #define MEM_FREE_PREFIX		"MemFree:"
 #define MEM_CACHED_PREFIX	"Cached:"
 
-	while ((line_ptr = fgets(line_buf, sizeof(line_buf), f)) != NULL) {
-		if ( sscanf(line_buf, "%*s %lld kB", &value) != 1)
-			continue;
+	/* Decode only the rows this reader actually uses. */
+	while (fgets(line_buf, sizeof(line_buf), f) != NULL) {
+		unsigned long long *counter;
 
 		if (strncmp(line_buf, MEM_TOTAL_PREFIX, sizeof(MEM_TOTAL_PREFIX) - 1) == 0)
-			mem_stats_buf->total = value;
+			counter = &mem_stats_buf->total;
 		else if (strncmp(line_buf, MEM_FREE_PREFIX, sizeof(MEM_FREE_PREFIX) - 1) == 0)
-			mem_stats_buf->free = value;
+			counter = &mem_stats_buf->free;
 		else if (strncmp(line_buf, MEM_CACHED_PREFIX, sizeof(MEM_CACHED_PREFIX) - 1) == 0)
-			mem_stats_buf->cache = value;
+			counter = &mem_stats_buf->cache;
+		else
+			continue;
+
+		if (sscanf(line_buf, "%*s %lld kB", &value) == 1)
+			*counter = value;
 	}
 
 	mem_stats_buf->free += mem_stats_buf->cache;

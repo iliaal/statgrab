@@ -107,6 +107,16 @@ rows=0` and 18 foreign regex calls; with it, real rows and 0 foreign calls.
 
 Local only; not submitted upstream.
 
+### 0008a-meminfo-select-fields-before-scanning.patch (2026-12-09)
+
+`src/libstatgrab/memory_stats.c` and `swap_stats.c` check the field name
+before using the existing numeric scanner on Linux and Cygwin. Values,
+units, duplicate handling and swap errors are unchanged.
+`tests/c/meminfo.sh` verifies both the results and which rows are scanned
+on the bundled Linux build.
+
+Local only; not submitted upstream.
+
 ### 0009-linux-diskstats-decimal-scan.patch (2026-12-06)
 
 `src/libstatgrab/disk_stats.c` — decode conventional Linux `/proc/diskstats`
