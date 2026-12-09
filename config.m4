@@ -102,6 +102,7 @@ if test "$PHP_STATGRAB" != "no"; then
   AC_DEFINE([HAVE_LIBSTATGRAB], 1, [Have libstatgrab >= 0.92])
   PHP_NEW_EXTENSION([statgrab], [statgrab.c], [$ext_shared])
   if test "$STATGRAB_BUNDLED" = "yes"; then
+    AC_DEFINE([HAVE_STATGRAB_BUNDLED], 1, [Build against bundled libstatgrab])
     PHP_ADD_MAKEFILE_FRAGMENT([$abs_srcdir/Makefile.bundled.frag])
   fi
 fi

@@ -5,9 +5,12 @@ statgrab
 --SKIPIF--
 <?php
 if (PHP_OS_FAMILY !== 'Linux') die('skip Linux /proc backend only');
-/* A shared system libstatgrab older than 0.92.2 still returns uninitialised
- * heap bytes; the bundled, statically linked copy has the fix. */
-if (preg_match('~/libstatgrab\.so~', (string) @file_get_contents('/proc/self/maps'))) {
+/* External builds can link statically too. Only the bundled build
+ * guarantees a library with the session_id fix. */
+ob_start();
+phpinfo(INFO_MODULES);
+$info = ob_get_clean();
+if (!preg_match('/^libstatgrab source => bundled$/m', $info)) {
     die('skip needs bundled libstatgrab (sessid fix released in 0.92.2)');
 }
 ?>

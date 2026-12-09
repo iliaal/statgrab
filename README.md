@@ -120,6 +120,10 @@ make
 ```
 
 The resulting `.so` has no `libstatgrab.so` runtime dependency.
+`php --ri statgrab` reports `libstatgrab source` as `bundled` for this
+build and `external` for system or custom-prefix builds, even if the
+external library is linked statically. The separate `libstatgrab` row
+still reports whether initialization succeeded.
 PHP's `make clean` also deletes the bundled `libstatgrab.a`; after it,
 run `make -C vendor/libstatgrab` before `make`, or the build stops.
 

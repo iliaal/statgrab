@@ -101,6 +101,7 @@ jobs:
 
       - name: Run test suite
         env:
+          STATGRAB_EXPECT_LIBRARY_SOURCE: external
           NO_INTERACTION: 1
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -202,6 +203,7 @@ jobs:
 
       - name: Run test suite under ASan + LeakSanitizer
         env:
+          STATGRAB_EXPECT_LIBRARY_SOURCE: bundled
           LD_LIBRARY_PATH: ${{ steps.clang_rt.outputs.dir }}
         run: |
           export TEST_PHP_EXECUTABLE=/tmp/php-asan/bin/php
