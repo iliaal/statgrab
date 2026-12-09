@@ -166,6 +166,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/diff-shrink.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/cmdline-title.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/vmstat.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/fs-setmntent.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/regex-interpose.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/diskstats.sh

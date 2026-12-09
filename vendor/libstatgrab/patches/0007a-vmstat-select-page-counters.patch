@@ -1,0 +1,23 @@
+diff --git a/src/libstatgrab/page_stats.c b/src/libstatgrab/page_stats.c
+index 1e48e36..63eb0d5 100644
+--- a/src/libstatgrab/page_stats.c
++++ b/src/libstatgrab/page_stats.c
+@@ -91,14 +91,13 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+ 		while( (matches < 2) && (fgets(line_buf, sizeof(line_buf), f) != NULL) ) {
+ 			unsigned long long value;
+ 
+-			if (sscanf(line_buf, "%*s %llu", &value) != 1)
+-				continue;
+-
+-			if (strncmp(line_buf, "pgpgin ", 7) == 0) {
++			if (strncmp(line_buf, "pgpgin ", 7) == 0 &&
++			    sscanf(line_buf + 7, "%llu", &value) == 1) {
+ 				page_stats_buf->pages_pagein = value;
+ 				++matches;
+ 			}
+-			else if (strncmp(line_buf, "pgpgout ", 8) == 0) {
++			else if (strncmp(line_buf, "pgpgout ", 8) == 0 &&
++			         sscanf(line_buf + 8, "%llu", &value) == 1) {
+ 				page_stats_buf->pages_pageout = value;
+ 				++matches;
+ 			}

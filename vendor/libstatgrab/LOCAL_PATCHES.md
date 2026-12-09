@@ -85,6 +85,17 @@ for hosts that `dlclose()` PHP.
 
 Local only; not submitted upstream.
 
+### 0007a-vmstat-select-page-counters.patch (2026-12-09)
+
+`src/libstatgrab/page_stats.c` — check the field name before scanning a
+number from `/proc/vmstat` on Linux and Cygwin. Both paging totals and
+diffs use this reader. The older `/proc/stat` fallback is unchanged.
+
+Reproducer: `tests/c/vmstat.sh` compares paging totals and errors on
+fixed inputs and counts scans to detect visits to unrelated fields.
+
+Local only; not submitted upstream.
+
 ### 0008-tools-resolve-regex-in-glibc.patch (2026-11-19)
 
 `src/libstatgrab/tools.h`, `src/libstatgrab/tools.c` — on glibc, the
