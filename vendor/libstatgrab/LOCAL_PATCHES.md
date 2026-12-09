@@ -118,6 +118,23 @@ the ordinary and fallback records through the public libstatgrab reader.
 
 Local only; not submitted upstream.
 
+### 0011-linux-process-name-from-stat.patch (2026-12-09)
+
+`src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_stats()`
+read `/proc/PID/comm` and built a scanf format with one `%*s` per run of
+whitespace in the name to skip it in `/proc/PID/stat`. It then cut the
+name at the first `)` after its first byte and dropped that first byte,
+so `(sd-pam)` became `sd-pam` and `a)b` became empty. A name with a
+newline, or with more than seven runs of whitespace (which did not fit the
+32-byte format piece), failed the scan and the process was left out.
+
+Fix: read `/proc/PID/stat` once, take the name from between the first `(`
+and the last `)`, and scan the remaining fields after it. `/proc/PID/comm`
+is no longer opened. `tests/c/proc-name.sh` sets the calling process's
+name with `PR_SET_NAME` and checks its row for each of these cases.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
