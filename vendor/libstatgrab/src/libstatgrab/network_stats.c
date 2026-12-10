@@ -5,6 +5,8 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ *
+ * Local change (2026-12-08): fast path for Linux network counters.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -147,6 +149,38 @@ EXTENDED_COMP_SETUP(network,SG_NETWORK_MAX_IDX,NULL);
 #ifdef LINUX
 static regex_t network_io_rx;
 #define RX_MATCH_COUNT (8+1)
+
+/* Fill the same captures as the regex for conventional /proc/net/dev rows.
+ * Keep the regex for names or separators outside this narrower grammar. */
+static int
+sg_network_io_scan(const char *line, regmatch_t match[RX_MATCH_COUNT]) {
+	static const unsigned char capture[] = {2, 3, 4, 0, 0, 0, 0, 0, 5, 6, 7, 0, 0, 8};
+	const char *p = line;
+	while (*p == ' ' || *p == '\t')
+		++p;
+	const char *name = p;
+	while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+	       (*p >= '0' && *p <= '9') || *p == '_' || *p == '-' || *p == '.')
+		++p;
+	if (p == name || *p != ':')
+		return 0;
+	match[1].rm_so = name - line;
+	match[1].rm_eo = p - line;
+	++p;
+
+	for (size_t i = 0; i < sizeof(capture); ++i) {
+		while (*p == ' ' || *p == '\t')
+			++p;
+		const char *digits = p;
+		while (*p >= '0' && *p <= '9')
+			++p;
+		if (p == digits || (i + 1 < sizeof(capture) && *p != ' ' && *p != '\t'))
+			return 0;
+		if (capture[i])
+			match[capture[i]].rm_so = digits - line;
+	}
+	return 1;
+}
 #endif
 
 static sg_error
@@ -601,7 +635,8 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
 	}
 
 	while((fgets(line, sizeof(line), f)) != NULL){
-		if((regexec(&network_io_rx, line, RX_MATCH_COUNT, line_match, 0))!=0){
+		if (!sg_network_io_scan(line, line_match) &&
+		    regexec(&network_io_rx, line, RX_MATCH_COUNT, line_match, 0) != 0) {
 			continue;
 		}
 
