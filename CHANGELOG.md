@@ -8,6 +8,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab reports an error from `sg_load_stats()` and
+  `Statgrab::load()` when `getloadavg()` returns fewer than three samples.
 - `sg_network_iface_stats()` and `Statgrab::interfaces()` return `speed` 0 instead of 4294967295 for a Linux interface whose driver reports an unknown link speed.
 
 ### Changed
