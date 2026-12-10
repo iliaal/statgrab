@@ -21,6 +21,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - Bundled libstatgrab reads Linux disk counters faster by scanning ordinary
   `/proc/diskstats` rows directly. Device names and byte counts are unchanged.
 
+- Bundled libstatgrab checks field names before parsing numbers when reading
+  Linux or Cygwin paging counters from `/proc/vmstat`. On Linux x86-64,
+  `Statgrab::pages()` fell from 14.00 to 8.45 µs per poll and
+  `Statgrab::pages(true)` fell from 14.41 to 8.23 µs per poll.
+
 ## [2.3.3] - 2026-11-27
 
 ### Security
