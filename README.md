@@ -92,8 +92,9 @@ The repo carries a vendored copy of libstatgrab 0.92.2 under
 distribution packages of 0.92.1 still lack, plus local patches (see
 `vendor/libstatgrab/LOCAL_PATCHES.md`) for two undefined shifts, a
 lost mount-table error, a crash when a thread exits after the extension
-unloads, and network and filesystem stats that come back empty when PHP
-links oniguruma. The bundled build also reads Linux disk counters faster.
+unloads, network and filesystem stats that come back empty when PHP
+links oniguruma, and some Linux process names that hold `)` or a newline.
+The bundled build also reads Linux disk counters and process stats faster.
 A Git checkout does not include the generated
 libstatgrab `configure` script, so generate it with `autoreconf` first.
 This requires Autoconf, Automake, and Libtool in addition to the usual

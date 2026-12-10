@@ -171,6 +171,7 @@ jobs:
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/fs-setmntent.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan sh tests/c/regex-interpose.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/diskstats.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-name.sh
 
       - name: Build extension against bundled libstatgrab
         env:
