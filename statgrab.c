@@ -1022,6 +1022,11 @@ PHP_MINFO_FUNCTION(statgrab)
 	php_info_print_table_header(2, "statgrab support",  "enabled");
 	php_info_print_table_row(2,    "Extension version", PHP_STATGRAB_VERSION);
 	php_info_print_table_row(2,    "libstatgrab",       sg_initialized ? "initialized" : "init failed");
+#ifdef HAVE_STATGRAB_BUNDLED
+	php_info_print_table_row(2,    "libstatgrab source", "bundled");
+#else
+	php_info_print_table_row(2,    "libstatgrab source", "external");
+#endif
 	php_info_print_table_end();
 }
 
