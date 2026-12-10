@@ -95,6 +95,10 @@ lost mount-table error, a crash when a thread exits after the extension
 unloads, network and filesystem stats that come back empty when PHP
 links oniguruma, and some Linux process names that hold `)` or a newline.
 The bundled build also reads Linux disk counters and process stats faster.
+Its Linux process rows
+report the kernel session ID from `/proc/PID/stat` in `session_id`.
+External builds use the linked library's behavior (upstream 0.92.2
+returns 0 for that field on Linux).
 A Git checkout does not include the generated
 libstatgrab `configure` script, so generate it with `autoreconf` first.
 This requires Autoconf, Automake, and Libtool in addition to the usual
