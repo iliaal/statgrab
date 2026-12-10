@@ -5,6 +5,8 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ *
+ * Local change (2026-12-09): select meminfo rows before scanning their values.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -221,17 +223,19 @@ again:
 		RETURN_WITH_SET_ERROR_WITH_ERRNO("swap", SG_ERROR_OPEN, "/proc/meminfo");
 	}
 
+	/* Decode only the rows this reader actually uses. */
 	while( (matches < 2) && (fgets(line_buf, sizeof(line_buf), f) != NULL) ) {
-		if (sscanf(line_buf, "%*s %llu kB", &value) != 1)
-			continue;
-		value *= 1024;
+		unsigned long long *counter;
 
-		if (strncmp(line_buf, "SwapTotal:", 10) == 0) {
-			swap_stats_buf->total = value;
-			++matches;
-		}
-		else if (strncmp(line_buf, "SwapFree:", 9) == 0) {
-			swap_stats_buf->free = value;
+		if (strncmp(line_buf, "SwapTotal:", 10) == 0)
+			counter = &swap_stats_buf->total;
+		else if (strncmp(line_buf, "SwapFree:", 9) == 0)
+			counter = &swap_stats_buf->free;
+		else
+			continue;
+
+		if (sscanf(line_buf, "%*s %llu kB", &value) == 1) {
+			*counter = value * 1024;
 			++matches;
 		}
 	}
