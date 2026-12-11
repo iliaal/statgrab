@@ -178,6 +178,22 @@ checks the session against `getsid(0)` with ordinary and unusual names.
 
 Local only; not submitted upstream.
 
+### 0014-linux-process-cpu-percent-uptime-hundredths.patch (2026-12-11)
+
+`src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_stats()`
+read `/proc/uptime` as whole seconds and divided CPU ticks by
+`uptime * 100 - starttime`. That age came out up to 100 ticks short, so
+`cpu_percent` was overstated (29.5 instead of 20 for a process 2.95 s old)
+and was negative, infinite or NaN for one started within the current
+second.
+
+Fix: also read the hundredths after the decimal point (a file with none
+still parses) and report 0.0 when the age is not above zero. `start_time`
+still uses whole seconds. `tests/c/proc-cpu.sh` serves `/proc/uptime` and
+the driver's own `/proc/PID/stat` from fixed text through `--wrap=fopen`.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

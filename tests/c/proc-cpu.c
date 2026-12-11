@@ -1,0 +1,103 @@
+/* Linux regression driver for cpu_percent in sg_get_process_stats().
+ * libstatgrab divides a process's CPU ticks by its age, which is
+ * /proc/uptime (seconds with hundredths) times 100 minus the start tick
+ * in /proc/PID/stat. Built with -Wl,--wrap=fopen, this driver serves
+ * both files for its own process from fixed text and checks the result. */
+#define _GNU_SOURCE
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <statgrab.h>
+
+FILE *__real_fopen(const char *path, const char *mode);
+
+static const char *uptime_text;
+static char stat_path[64];
+static char stat_text[256];
+
+FILE *__wrap_fopen(const char *path, const char *mode)
+{
+	if (strcmp(path, "/proc/uptime") == 0) {
+		return fmemopen((void *)uptime_text, strlen(uptime_text), mode);
+	}
+	if (strcmp(path, stat_path) == 0) {
+		return fmemopen(stat_text, strlen(stat_text), mode);
+	}
+	return __real_fopen(path, mode);
+}
+
+struct row {
+	const char *uptime;
+	unsigned long long start;
+	unsigned long ticks;
+	double want;   /* NAN: expect SG_ERROR_PARSE */
+};
+
+static const struct row rows[] = {
+	{"100.90 5.00\n", 10050, 20, 50.0},  /* started this second */
+	{"102.95 5.00\n", 10000, 59, 20.0},  /* 2.95 s old, not 2 s */
+	{"100.99 5.00\n", 10098, 1, 100.0},  /* one tick old */
+	{"100.99 5.00\n", 10099, 1, 0.0},    /* started this tick */
+	{"100.50 5.00\n", 10051, 1, 0.0},    /* start after uptime */
+	{"100.00 5.00\n", 9900, 50, 50.0},   /* whole second */
+	{"100 5\n", 9900, 50, 50.0},         /* no hundredths */
+	{"100.07", 9907, 100, 100.0},         /* end of input after digits */
+	{"abc\n", 9900, 50, NAN},            /* malformed */
+	{"", 9900, 50, NAN},                 /* empty */
+};
+
+int main(void)
+{
+	size_t i, j, n;
+	int failed = 0;
+	pid_t me = getpid();
+
+	snprintf(stat_path, sizeof(stat_path), "/proc/%d/stat", (int)me);
+	if (sg_init(0) != SG_ERROR_NONE) {
+		printf("FAIL: sg_init: %s\n", sg_str_error(sg_get_error()));
+		return 1;
+	}
+	for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		const struct row *r = &rows[i];
+		const sg_process_stats *ps, *row = NULL;
+
+		uptime_text = r->uptime;
+		snprintf(stat_text, sizeof(stat_text),
+			"%d (cpu) R %d %d %d 0 -1 4194304 0 0 0 0 %lu 0 0 0 20 0 1 0 %llu 1000 10 "
+			"0 0 0 0 0 0 0 0 0 0 0 0 0 17 0\n",
+			(int)me, (int)getppid(), (int)getpgrp(), (int)getsid(0),
+			r->ticks, r->start);
+		ps = sg_get_process_stats(&n);
+		if (isnan(r->want)) {
+			if (ps != NULL || sg_get_error() != SG_ERROR_PARSE) {
+				printf("FAIL row %zu: expected SG_ERROR_PARSE, got %s\n", i,
+					ps ? "a result" : sg_str_error(sg_get_error()));
+				failed = 1;
+			} else {
+				printf("ok row %zu: parse error\n", i);
+			}
+			continue;
+		}
+		if (ps == NULL) {
+			printf("FAIL row %zu: sg_get_process_stats: %s\n", i, sg_str_error(sg_get_error()));
+			failed = 1;
+			continue;
+		}
+		for (j = 0; j < n; j++) {
+			if (ps[j].pid == me) {
+				row = &ps[j];
+				break;
+			}
+		}
+		if (row == NULL || fabs(row->cpu_percent - r->want) > 1e-9) {
+			printf("FAIL row %zu: cpu_percent %g, expected %g\n", i,
+				row ? row->cpu_percent : NAN, r->want);
+			failed = 1;
+			continue;
+		}
+		printf("ok row %zu: %g\n", i, row->cpu_percent);
+	}
+	sg_shutdown();
+	return failed;
+}
