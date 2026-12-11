@@ -19,6 +19,11 @@ static char stat_text[256];
 FILE *__wrap_fopen(const char *path, const char *mode)
 {
 	if (strcmp(path, "/proc/uptime") == 0) {
+		/* fmemopen() of zero bytes returned NULL in the ubuntu-22.04
+		 * ASan job, so the empty file comes from /dev/null. */
+		if (uptime_text[0] == '\0') {
+			return __real_fopen("/dev/null", mode);
+		}
 		return fmemopen((void *)uptime_text, strlen(uptime_text), mode);
 	}
 	if (strcmp(path, stat_path) == 0) {
