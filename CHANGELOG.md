@@ -25,6 +25,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
   Linux or Cygwin paging counters from `/proc/vmstat`. On Linux x86-64,
   `Statgrab::pages()` fell from 14.00 to 8.45 µs per poll and
   `Statgrab::pages(true)` fell from 14.41 to 8.23 µs per poll.
+- `sg_process_stats()` and `Statgrab::processes()` reuse field names across
+  rows in each result. A 69-process poll used 160,160 bytes of peak PHP
+  memory before and 105,216 bytes after on Linux x86-64 (AMD EPYC 9V74,
+  PHP 8.4.28, bundled libstatgrab). Row keys and values are unchanged.
 
 ## [2.3.3] - 2026-11-27
 

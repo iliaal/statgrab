@@ -449,7 +449,12 @@ static void php_sg_process_count(zval *return_value)
 	PHP_SG_ADD_LONG(return_value, "systime",  pc->systime);
 }
 
-static void php_sg_add_proc_title(zval *row, const char *title)
+static zend_string *php_sg_copy_proc_text(const char *text)
+{
+	return text ? zend_string_init(text, strlen(text), 0) : ZSTR_EMPTY_ALLOC();
+}
+
+static zend_string *php_sg_copy_proc_title(const char *title)
 {
 	size_t len = 0;
 
@@ -465,41 +470,68 @@ static void php_sg_add_proc_title(zval *row, const char *title)
 			}
 		}
 	}
-	add_assoc_stringl_ex(row, "proc_title", sizeof("proc_title") - 1,
-		title ? title : "", len);
+	return title ? zend_string_init(title, len, 0) : ZSTR_EMPTY_ALLOC();
 }
+
+/* Keep names, value types and field order in one list. */
+#define PHP_SG_PROCESS_FIELDS(X) \
+	X(process_name, STR, php_sg_copy_proc_text(p->process_name)) \
+	X(proc_title, STR, php_sg_copy_proc_title(p->proctitle)) \
+	X(pid, LONG, (zend_long) p->pid) \
+	X(parent_pid, LONG, (zend_long) p->parent) \
+	X(leader_pid, LONG, (zend_long) p->pgid) \
+	X(session_id, LONG, (zend_long) p->sessid) \
+	X(uid, LONG, (zend_long) p->uid) \
+	X(gid, LONG, (zend_long) p->gid) \
+	X(euid, LONG, (zend_long) p->euid) \
+	X(egid, LONG, (zend_long) p->egid) \
+	X(size, LONG, (zend_long) p->proc_size) \
+	X(size_in_mem, LONG, (zend_long) p->proc_resident) \
+	X(start_time, LONG, (zend_long) p->start_time) \
+	X(time_spent, LONG, (zend_long) p->time_spent) \
+	X(cpu_percent, DOUBLE, p->cpu_percent) \
+	X(nice, LONG, (zend_long) p->nice) \
+	X(state, LONG, (zend_long) p->state) \
+	X(context_switches, LONG, (zend_long) p->context_switches) \
+	X(voluntary_context_switches, LONG, (zend_long) p->voluntary_context_switches) \
+	X(involuntary_context_switches, LONG, (zend_long) p->involuntary_context_switches) \
+	X(systime, LONG, (zend_long) p->systime)
 
 static void php_sg_build_process_rows(zval *return_value, const sg_process_stats *ps, zend_long limit)
 {
 	array_init(return_value);
+	if (limit == 0 || PHP_SG_HAS_OOM()) {
+		return;
+	}
+
+	/* Each result row retains the same request-local field-name strings. */
+#define PHP_SG_PROCESS_KEY(name, kind, value) zend_string_init(#name, sizeof(#name) - 1, 0),
+	zend_string *keys[] = { PHP_SG_PROCESS_FIELDS(PHP_SG_PROCESS_KEY) };
+#undef PHP_SG_PROCESS_KEY
+
 	for (zend_long i = 0; i < limit && !PHP_SG_HAS_OOM(); i++) {
+		const sg_process_stats *p = &ps[i];
+		size_t field = 0;
 		zval row;
-		/* Reserve all fields up front to avoid growing each process record. */
-		array_init_size(&row, 21);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "process_name", ps[i].process_name);
-		php_sg_add_proc_title(&row, ps[i].proctitle);
-		PHP_SG_ADD_LONG(&row, "pid",         ps[i].pid);
-		PHP_SG_ADD_LONG(&row, "parent_pid",  ps[i].parent);
-		PHP_SG_ADD_LONG(&row, "leader_pid",  ps[i].pgid);
-		PHP_SG_ADD_LONG(&row, "session_id",  ps[i].sessid);
-		PHP_SG_ADD_LONG(&row, "uid",         ps[i].uid);
-		PHP_SG_ADD_LONG(&row, "gid",         ps[i].gid);
-		PHP_SG_ADD_LONG(&row, "euid",        ps[i].euid);
-		PHP_SG_ADD_LONG(&row, "egid",        ps[i].egid);
-		PHP_SG_ADD_LONG(&row, "size",                         ps[i].proc_size);
-		PHP_SG_ADD_LONG(&row, "size_in_mem",                  ps[i].proc_resident);
-		PHP_SG_ADD_LONG(&row, "start_time",                   ps[i].start_time);
-		PHP_SG_ADD_LONG(&row, "time_spent",                   ps[i].time_spent);
-		PHP_SG_ADD_DOUBLE(&row, "cpu_percent",                ps[i].cpu_percent);
-		PHP_SG_ADD_LONG(&row, "nice",                         ps[i].nice);
-		PHP_SG_ADD_LONG(&row, "state",                        ps[i].state);
-		PHP_SG_ADD_LONG(&row, "context_switches",             ps[i].context_switches);
-		PHP_SG_ADD_LONG(&row, "voluntary_context_switches",   ps[i].voluntary_context_switches);
-		PHP_SG_ADD_LONG(&row, "involuntary_context_switches", ps[i].involuntary_context_switches);
-		PHP_SG_ADD_LONG(&row, "systime",                      ps[i].systime);
+		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
+
+#define PHP_SG_PROCESS_VALUE(name, kind, value) do { \
+			zval cell; \
+			ZVAL_ ## kind(&cell, value); \
+			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
+		} while (0);
+		PHP_SG_PROCESS_FIELDS(PHP_SG_PROCESS_VALUE)
+#undef PHP_SG_PROCESS_VALUE
+
 		add_next_index_zval(return_value, &row);
 	}
+
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		zend_string_release(keys[i]);
+	}
 }
+
+#undef PHP_SG_PROCESS_FIELDS
 
 /* Takes ownership of ps, which is libc heap: a memory_limit bailout while
  * building rows must not leak it. */
