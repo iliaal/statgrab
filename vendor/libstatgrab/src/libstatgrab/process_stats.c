@@ -7,6 +7,7 @@
  * Copyright (C) 2012-2019 Jens Rehsack
  *
  * Local change (2026-12-09): Linux process names read from /proc/PID/stat.
+ * Local change (2026-12-10): Linux session IDs read from the same record.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -307,7 +308,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 #if defined(LINUX)
 #define READBUF_LENGTH 4095
 	/* Fields after the ") " that closes the process name. */
-	static const char proc_stat_fmt[] = " %c " FMT_PID_T " " FMT_PID_T " %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu %*d %*d %*d %d %*d %*d %llu %llu %llu %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*d %*d";
+	static const char proc_stat_fmt[] = " %c " FMT_PID_T " " FMT_PID_T " " FMT_PID_T " %*d %*d %*u %*u %*u %*u %*u %lu %lu %*d %*d %*d %d %*d %*d %llu %llu %llu %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*d %*d";
 	struct pids_in_proc_dir_t *pids_in_proc_dir;
 	size_t pid_item = 0;
 	char filename[MAX_FILE_LENGTH];
@@ -496,12 +497,13 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 			if( rc == 1 ) {
 				rc += sscanf(read_ptr + 1, proc_stat_fmt,
 				       &s, &proc_stats_ptr[proc_items].parent,
-				       &proc_stats_ptr[proc_items].pgid, &utime, &stime, &proc_stats_ptr[proc_items].nice,
+				       &proc_stats_ptr[proc_items].pgid, &proc_stats_ptr[proc_items].sessid,
+				       &utime, &stime, &proc_stats_ptr[proc_items].nice,
 				       &starttime, &proc_stats_ptr[proc_items].proc_size, &proc_stats_ptr[proc_items].proc_resident);
 			}
 		}
 
-		if( rc < 10 ) {
+		if( rc < 11 ) {
 			/* Read failed.. Process vanished?
 			 * Ah well, move onwards to the next one */
 			++pid_item;

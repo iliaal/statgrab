@@ -9,6 +9,9 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ### Added
 
 - `php --ri statgrab` reports whether the extension was built with bundled or external libstatgrab, separately from its initialization status.
+- Bundled libstatgrab on Linux reports the kernel session ID instead of 0
+  in `session_id` for both `sg_process_stats()` and `Statgrab::processes()`.
+  External library builds are unchanged.
 
 ### Fixed
 

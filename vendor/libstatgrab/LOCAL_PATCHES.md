@@ -166,6 +166,18 @@ name with `PR_SET_NAME` and checks its row for each of these cases.
 
 Local only; not submitted upstream.
 
+### 0013-linux-process-session-id.patch (2026-12-10)
+
+`src/libstatgrab/process_stats.c` — read field 6 of `/proc/PID/stat`
+into `sessid` after the parent and process group, rather than always
+reporting 0 for Linux processes. Other backends retain their behavior.
+
+Reproducer: `tests/c/proc-name.sh` runs in a distinct process group and
+checks the session against `getsid(0)` with ordinary and unusual names.
+`tests/033-process-session-id.phpt` checks both bundled PHP entry points.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
@@ -176,7 +188,8 @@ CHANGELOG and tests remain unambiguous.
 - 0002-vector-size-compute-diff-bitmap-from-last-vector: upstream fb9cf695
   (PR #148). `tests/c/diff-shrink.sh` still covers it.
 - 0003-process-stats-initialise-sessid: upstream 3922b3f5 (PR #147).
-  `tests/033-process-session-id.phpt` still covers it.
+  Backends without a session field still start at zero; patch 0013
+  supplies the kernel value on Linux.
 - 0005-process-stats-linux-cmdline-no-pointer: upstream bfb3dab8 (PR #146).
   `tests/c/cmdline-title.sh` still covers it.
 
