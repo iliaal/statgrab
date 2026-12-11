@@ -139,6 +139,16 @@ the ordinary and fallback records through the public libstatgrab reader.
 
 Local only; not submitted upstream.
 
+### 0010-linux-network-counter-scan.patch (2026-12-08)
+
+`src/libstatgrab/network_stats.c` scans conventional Linux `/proc/net/dev`
+rows before trying the existing regex. Totals and diffs share the reader.
+Other name and whitespace forms still go through the regex, and captured
+counters use the same number conversion. `tests/c/netdev.sh` checks both
+the values and the scanner-versus-regex path through the public reader.
+
+Local only; not submitted upstream.
+
 ### 0011-linux-process-name-from-stat.patch (2026-12-09)
 
 `src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_stats()`
