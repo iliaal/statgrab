@@ -12,6 +12,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab reports an error from `sg_load_stats()` and
+  `Statgrab::load()` when `getloadavg()` returns fewer than three samples.
 - `sg_network_iface_stats()` and `Statgrab::interfaces()` return `speed` 0 instead of 4294967295 for a Linux interface whose driver reports an unknown link speed.
 - Bundled libstatgrab on Linux: `sg_process_stats()` and `Statgrab::processes()` keep a process name that holds `)` after its first character (`(sd-pam)` came back as `sd-pam`), and list processes whose names hold a newline or more than seven runs of whitespace instead of skipping them, which `sg_process_count()` now counts too. Reading names from `/proc/PID/stat` also skips a file per process: with 83 processes, `sg_process_stats()` took 830 µs instead of 994 µs and `sg_process_count()` 792 µs instead of 948 µs (median of 21 runs, Linux x86-64, Intel Xeon @ 2.30GHz).
 

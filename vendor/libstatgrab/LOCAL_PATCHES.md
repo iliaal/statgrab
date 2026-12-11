@@ -186,3 +186,12 @@ a use-after-free after an empty or failed refresh (319fc05b,
 GHSA-89gf-hjq6-43hf) and a heap overflow when a zero-item diff vector grows
 to one item (444af296, GHSA-p29q-x496-4gjf). `tests/c/diff-shrink.sh` covers
 both.
+
+### 0012-check-getloadavg-result.patch (2026-12-10)
+
+`src/libstatgrab/load_stats.c` — the `getloadavg()` path requires all three
+samples before publishing load averages. An unavailable or incomplete sample
+reports `SG_ERROR_PARSE` with the `getloadavg` error argument. Other platform
+paths are unchanged. The bundled Linux regression is `tests/c/loadavg.sh`.
+
+Local only; not submitted upstream.

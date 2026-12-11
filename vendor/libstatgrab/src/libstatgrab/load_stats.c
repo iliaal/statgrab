@@ -40,7 +40,9 @@ static sg_error sg_get_load_stats_int(sg_load_stats *load_stats_buf){
 	load_stats_buf->min1 = load_stats_buf->min5 = load_stats_buf->min15 = 0;
 
 #ifdef HAVE_GETLOADAVG
-	getloadavg(loadav,3);
+	if (getloadavg(loadav, 3) != 3) {
+		RETURN_WITH_SET_ERROR("load", SG_ERROR_PARSE, "getloadavg");
+	}
 
 	load_stats_buf->min1=loadav[0];
 	load_stats_buf->min5=loadav[1];
