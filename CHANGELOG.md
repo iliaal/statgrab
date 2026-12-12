@@ -31,8 +31,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
   went from 1,042 to 49 µs and diffs from 1,110 to 104 µs. Interface names
   and counters are unchanged.
 - `sg_fs_stats()` and `Statgrab::filesystems()` reuse field names across
-  mount rows in each result. A 59-mount poll used 133,080 instead of 89,464
-  bytes of peak PHP memory on Linux x86-64 (AMD EPYC 9V74, PHP 8.4.28,
+  mount rows in each result. Peak PHP memory for a 59-mount poll fell
+  from 133,080 to 89,464 bytes on Linux x86-64 (AMD EPYC 9V74, PHP 8.4.28,
   bundled libstatgrab). Row keys and values are unchanged.
 
 - Bundled libstatgrab checks field names before parsing numbers when reading
