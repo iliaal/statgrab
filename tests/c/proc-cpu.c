@@ -95,7 +95,10 @@ int main(void)
 				break;
 			}
 		}
-		if (row == NULL || fabs(row->cpu_percent - r->want) > 1e-9) {
+		/* fabs(NaN - want) > 1e-9 is false, so a NaN result would pass
+		 * the tolerance check; reject nonfinite results first. */
+		if (row == NULL || !isfinite(row->cpu_percent)
+				|| fabs(row->cpu_percent - r->want) > 1e-9) {
 			printf("FAIL row %zu: cpu_percent %g, expected %g\n", i,
 				row ? row->cpu_percent : NAN, r->want);
 			failed = 1;
