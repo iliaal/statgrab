@@ -26,6 +26,8 @@ sg_disk_io_stats *sg_get_disk_io_stats(size_t *entries)
     for (size_t i = 0; i < ROWS; i++) {
         rows[i].disk_name = names[i];
         rows[i].read_bytes = i;
+        rows[i].write_bytes = 100 + i;
+        rows[i].systime = 200 + i;
     }
     *entries = ROWS;
     return rows;

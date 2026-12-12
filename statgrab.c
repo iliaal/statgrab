@@ -215,15 +215,30 @@ static void php_sg_diskio(zval *return_value, int diff)
 	}
 
 	array_init(return_value);
+	if (entries == 0 || PHP_SG_HAS_OOM()) {
+		return;
+	}
+
+	/* All rows retain the same request-local field-name strings. */
+	zend_string *read_key = zend_string_init(ZEND_STRL("read"), 0);
+	zend_string *written_key = zend_string_init(ZEND_STRL("written"), 0);
+	zend_string *time_key = zend_string_init(ZEND_STRL("time_frame"), 0);
+
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row;
+		zval row, value;
 		array_init(&row);
-		PHP_SG_ADD_LONG(&row, "read",       dst[i].read_bytes);
-		PHP_SG_ADD_LONG(&row, "written",    dst[i].write_bytes);
-		PHP_SG_ADD_LONG(&row, "time_frame", dst[i].systime);
+		ZVAL_LONG(&value, (zend_long) dst[i].read_bytes);
+		zend_hash_add_new(Z_ARRVAL(row), read_key, &value);
+		ZVAL_LONG(&value, (zend_long) dst[i].write_bytes);
+		zend_hash_add_new(Z_ARRVAL(row), written_key, &value);
+		ZVAL_LONG(&value, (zend_long) dst[i].systime);
+		zend_hash_add_new(Z_ARRVAL(row), time_key, &value);
 
 		php_sg_add_named_row(return_value, dst[i].disk_name, &row);
 	}
+	zend_string_release(time_key);
+	zend_string_release(written_key);
+	zend_string_release(read_key);
 }
 
 static void php_sg_fs(zval *return_value)
