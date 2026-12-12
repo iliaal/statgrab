@@ -1,0 +1,42 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index 4eb5111..9c2f304 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -8,6 +8,7 @@
+  *
+  * Local change (2026-12-09): Linux process names read from /proc/PID/stat.
+  * Local change (2026-12-10): Linux session IDs read from the same record.
++ * Local change (2026-12-11): Linux cpu_percent counts the hundredths in /proc/uptime.
+  * 
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+@@ -322,6 +323,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 	int fd, rc;
+ 	size_t len;
+ 	time_t uptime;
++	unsigned uptime_cs = 0;
++	double age_ticks;
+ 	long tickspersec;
+ #elif defined(SOLARIS)
+ 	struct pids_in_proc_dir_t *pids_in_proc_dir;
+@@ -444,7 +447,9 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 	if( ( f = fopen(PROC_LOCATION "/uptime", "r") ) == NULL ) {
+ 		RETURN_WITH_SET_ERROR_WITH_ERRNO("process", SG_ERROR_OPEN, PROC_LOCATION "/uptime");
+ 	}
+-	if( ( fscanf(f, FMT_TIME_T " %*d", &uptime) ) != 1 ) {
++	/* Keep the hundredths: whole seconds put the age of a process up to
++	 * one second short, or at or below zero for one started this second. */
++	if( ( fscanf(f, FMT_TIME_T ".%2u", &uptime, &uptime_cs) ) < 1 ) {
+ 		fclose(f);
+ 		RETURN_WITH_SET_ERROR("process", SG_ERROR_PARSE, NULL);
+ 	}
+@@ -538,7 +543,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 		}
+ 
+ 		/* cpu */
+-		proc_stats_ptr[proc_items].cpu_percent = (100.0 * (utime + stime)) / ((uptime * 100.0) - starttime);
++		age_ticks = (uptime * 100.0) + uptime_cs - starttime;
++		proc_stats_ptr[proc_items].cpu_percent = age_ticks > 0.0 ? (100.0 * (utime + stime)) / age_ticks : 0.0;
+ 		if (tickspersec < 0) {
+ 			proc_stats_ptr[proc_items].time_spent = 0;
+ 			proc_stats_ptr[proc_items].start_time = 0;

@@ -175,6 +175,7 @@ jobs:
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/netdev.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/diskstats.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-name.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-cpu.sh
 
       - name: Build extension against bundled libstatgrab
         env:
