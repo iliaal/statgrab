@@ -241,6 +241,29 @@ static void php_sg_diskio(zval *return_value, int diff)
 	zend_string_release(read_key);
 }
 
+/* Keep filesystem field order and value types in one list. */
+#define PHP_SG_FS_FIELDS(X) \
+	X(device_name, STRING, mount->device_name ? mount->device_name : "") \
+	X(device_canonical, STRING, mount->device_canonical ? mount->device_canonical : "") \
+	X(fs_type, STRING, mount->fs_type ? mount->fs_type : "") \
+	X(mnt_point, STRING, mount->mnt_point ? mount->mnt_point : "") \
+	X(device_type, LONG, (zend_long) mount->device_type) \
+	X(size, LONG, (zend_long) mount->size) \
+	X(used, LONG, (zend_long) mount->used) \
+	X(free, LONG, (zend_long) mount->free) \
+	X(avail, LONG, (zend_long) mount->avail) \
+	X(total_inodes, LONG, (zend_long) mount->total_inodes) \
+	X(used_inodes, LONG, (zend_long) mount->used_inodes) \
+	X(free_inodes, LONG, (zend_long) mount->free_inodes) \
+	X(avail_inodes, LONG, (zend_long) mount->avail_inodes) \
+	X(io_size, LONG, (zend_long) mount->io_size) \
+	X(block_size, LONG, (zend_long) mount->block_size) \
+	X(total_blocks, LONG, (zend_long) mount->total_blocks) \
+	X(free_blocks, LONG, (zend_long) mount->free_blocks) \
+	X(used_blocks, LONG, (zend_long) mount->used_blocks) \
+	X(avail_blocks, LONG, (zend_long) mount->avail_blocks) \
+	X(systime, LONG, (zend_long) mount->systime)
+
 static void php_sg_fs(zval *return_value)
 {
 	size_t entries = 0;
@@ -259,33 +282,34 @@ static void php_sg_fs(zval *return_value)
 	}
 
 	array_init(return_value);
+	if (entries == 0 || PHP_SG_HAS_OOM()) {
+		return;
+	}
+
+	/* Allocate each field name once; result rows retain their references. */
+#define PHP_SG_FS_KEY(name, kind, value) zend_string_init(#name, sizeof(#name) - 1, 0),
+	zend_string *keys[] = { PHP_SG_FS_FIELDS(PHP_SG_FS_KEY) };
+#undef PHP_SG_FS_KEY
+
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
+		const sg_fs_stats *mount = &fs[i];
+		size_t field = 0;
 		zval row;
-		/* Reserve all fields up front to avoid growing each mount record. */
-		array_init_size(&row, 20);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "device_name",      fs[i].device_name);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "device_canonical", fs[i].device_canonical);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "fs_type",          fs[i].fs_type);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "mnt_point",        fs[i].mnt_point);
-		PHP_SG_ADD_LONG(&row, "device_type",   fs[i].device_type);
-		PHP_SG_ADD_LONG(&row, "size",          fs[i].size);
-		PHP_SG_ADD_LONG(&row, "used",          fs[i].used);
-		PHP_SG_ADD_LONG(&row, "free",          fs[i].free);
-		PHP_SG_ADD_LONG(&row, "avail",         fs[i].avail);
-		PHP_SG_ADD_LONG(&row, "total_inodes",  fs[i].total_inodes);
-		PHP_SG_ADD_LONG(&row, "used_inodes",   fs[i].used_inodes);
-		PHP_SG_ADD_LONG(&row, "free_inodes",   fs[i].free_inodes);
-		PHP_SG_ADD_LONG(&row, "avail_inodes",  fs[i].avail_inodes);
-		PHP_SG_ADD_LONG(&row, "io_size",       fs[i].io_size);
-		PHP_SG_ADD_LONG(&row, "block_size",    fs[i].block_size);
-		PHP_SG_ADD_LONG(&row, "total_blocks",  fs[i].total_blocks);
-		PHP_SG_ADD_LONG(&row, "free_blocks",   fs[i].free_blocks);
-		PHP_SG_ADD_LONG(&row, "used_blocks",   fs[i].used_blocks);
-		PHP_SG_ADD_LONG(&row, "avail_blocks",  fs[i].avail_blocks);
-		PHP_SG_ADD_LONG(&row, "systime",       fs[i].systime);
+		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
+#define PHP_SG_FS_CELL(name, kind, value) do { \
+			zval cell; \
+			ZVAL_ ## kind(&cell, value); \
+			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
+		} while (0);
+		PHP_SG_FS_FIELDS(PHP_SG_FS_CELL)
+#undef PHP_SG_FS_CELL
 		add_next_index_zval(return_value, &row);
 	}
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		zend_string_release(keys[i]);
+	}
 }
+#undef PHP_SG_FS_FIELDS
 
 static void php_sg_host(zval *return_value)
 {
