@@ -20,26 +20,24 @@ $keys = [
     'avail_inodes', 'io_size', 'block_size', 'total_blocks', 'free_blocks',
     'used_blocks', 'avail_blocks', 'systime',
 ];
-foreach ([$fs, (new Statgrab())->filesystems()] as $rows) {
+$snapshot = serialize($fs);
+$oo = (new Statgrab())->filesystems();
+if (!is_array($oo) || serialize($fs) !== $snapshot) {
+    echo "FAIL: second poll did not preserve the first result\n";
+    exit;
+}
+foreach ([$fs, $oo] as $rows) {
     foreach ($rows as $record) {
         if (array_keys($record) !== $keys) {
             echo "FAIL: record keys or order changed\n";
+            exit;
         }
-    }
-}
-
-$row = $fs[0];
-foreach (['device_name', 'device_canonical', 'fs_type', 'mnt_point'] as $k) {
-    if (!is_string($row[$k] ?? null)) {
-        echo "FAIL: $k not string\n";
-    }
-}
-foreach (['device_type', 'size', 'used', 'free', 'avail',
-          'total_inodes', 'used_inodes', 'free_inodes', 'avail_inodes',
-          'io_size', 'block_size', 'total_blocks', 'free_blocks',
-          'used_blocks', 'avail_blocks', 'systime'] as $k) {
-    if (!is_int($row[$k] ?? null)) {
-        echo "FAIL: $k not int\n";
+        foreach (array_values($record) as $i => $value) {
+            if ($i < 4 ? !is_string($value) : !is_int($value)) {
+                echo "FAIL: wrong type for {$keys[$i]}\n";
+                exit;
+            }
+        }
     }
 }
 echo "DONE\n";
