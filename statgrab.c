@@ -445,6 +445,14 @@ static void php_sg_network(zval *return_value, int diff)
 
 #undef PHP_SG_NETWORK_FIELDS
 
+#define PHP_SG_IFACE_FIELDS(X) \
+	/* Linux ethtool uses (__u32)-1 for unknown link speed. */ \
+	X(LONG, speed, ifs[i].speed == 0xFFFFFFFFULL ? 0 : (zend_long) ifs[i].speed) \
+	X(LONG, factor, (zend_long) ifs[i].factor) \
+	X(LONG, duplex, (zend_long) ifs[i].duplex) \
+	X(BOOL, active, ifs[i].up == SG_IFACE_UP) \
+	X(LONG, systime, (zend_long) ifs[i].systime)
+
 static void php_sg_iface(zval *return_value)
 {
 	size_t entries = 0;
@@ -457,21 +465,35 @@ static void php_sg_iface(zval *return_value)
 	}
 
 	array_init(return_value);
+	if (entries == 0 || PHP_SG_HAS_OOM()) {
+		return;
+	}
+
+	/* Each row retains the same request-local field-name strings. */
+#define PHP_SG_IFACE_KEY(type, name, value) zend_string_init(#name, sizeof(#name) - 1, 0),
+	zend_string *keys[] = { PHP_SG_IFACE_FIELDS(PHP_SG_IFACE_KEY) };
+#undef PHP_SG_IFACE_KEY
+
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row;
-		array_init(&row);
-		/* Linux ethtool reports an unknown link speed as SPEED_UNKNOWN,
-		 * (__u32)-1; return 0, as for an interface without ethtool. */
-		PHP_SG_ADD_LONG(&row, "speed",
-			ifs[i].speed == 0xFFFFFFFFULL ? 0 : ifs[i].speed);
-		PHP_SG_ADD_LONG(&row, "factor",  ifs[i].factor);
-		PHP_SG_ADD_LONG(&row, "duplex",  ifs[i].duplex);
-		PHP_SG_ADD_BOOL(&row, "active",  ifs[i].up == SG_IFACE_UP);
-		PHP_SG_ADD_LONG(&row, "systime", ifs[i].systime);
+		zval row, cell;
+		size_t field = 0;
+		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
+#define PHP_SG_IFACE_VALUE(type, name, value) do { \
+			ZVAL_##type(&cell, value); \
+			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
+		} while (0);
+		PHP_SG_IFACE_FIELDS(PHP_SG_IFACE_VALUE)
+#undef PHP_SG_IFACE_VALUE
 
 		php_sg_add_named_row(return_value, ifs[i].interface_name, &row);
 	}
+
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		zend_string_release(keys[i]);
+	}
 }
+
+#undef PHP_SG_IFACE_FIELDS
 
 static void php_sg_pages(zval *return_value, int diff)
 {

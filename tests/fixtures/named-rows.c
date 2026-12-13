@@ -67,6 +67,10 @@ sg_network_iface_stats *sg_get_network_iface_stats(size_t *entries)
     for (size_t i = 0; i < ROWS; i++) {
         rows[i].interface_name = names[i];
         rows[i].speed = i;
+        rows[i].factor = 1000000 + i;
+        rows[i].duplex = (sg_iface_duplex)(i % 3);
+        rows[i].up = i % 2 == 0 ? SG_IFACE_UP : SG_IFACE_DOWN;
+        rows[i].systime = 1700 + i;
     }
     *entries = ROWS;
     return rows;

@@ -28,6 +28,23 @@ $networkExpected = array_map(
     ],
     range(0, 14)
 );
+$ifaceExpected = array_map(
+    static fn(int $i): array => [
+        'speed' => $i, 'factor' => 1000000 + $i, 'duplex' => $i % 3,
+        'active' => $i % 2 === 0, 'systime' => 1700 + $i,
+    ],
+    range(0, 14)
+);
+$fieldRefcount = static function (string $key): int {
+    ob_start();
+    debug_zval_dump($key);
+    $dump = ob_get_clean();
+    if (!preg_match('/ refcount\((\d+)\)\s*$/D', $dump, $matches)) {
+        throw new RuntimeException('Interface field name has no reference count');
+    }
+    return (int) $matches[1];
+};
+$heldIfaces = [];
 $heldDisks = [];
 $heldNetworks = [];
 foreach ($calls as $i => [$call, $field]) {
@@ -47,6 +64,20 @@ foreach ($calls as $i => [$call, $field]) {
             throw new RuntimeException("Wrong network field values or order in call $i");
         }
         $heldNetworks[] = $rows;
+    } else {
+        if (array_values($rows) !== $ifaceExpected) {
+            throw new RuntimeException("Wrong interface fields, types or order in call $i");
+        }
+        // The fixture owns this second result alone. Dropping the other rows
+        // must release their references to the first row's field-name string.
+        $probe = $call();
+        $key = array_key_first($probe[0]);
+        $fullRefcount = $fieldRefcount($key);
+        $probe = [$probe[0]];
+        if ($fieldRefcount($key) >= $fullRefcount) {
+            throw new RuntimeException("Interface field names were not shared in call $i");
+        }
+        $heldIfaces[] = $rows;
     }
 }
 foreach ($heldDisks as $rows) {
@@ -57,6 +88,14 @@ foreach ($heldDisks as $rows) {
 foreach ($heldNetworks as $rows) {
     if (array_keys($rows) !== $keys || array_values($rows) !== $networkExpected) {
         throw new RuntimeException('A later poll changed a held network result');
+    }
+}
+$changed = $heldIfaces[0];
+$changed[0]['active'] = false;
+$changed[0]['speed'] = -1;
+foreach ($heldIfaces as $rows) {
+    if (array_keys($rows) !== $keys || array_values($rows) !== $ifaceExpected) {
+        throw new RuntimeException('A later poll or edit changed a held interface result');
     }
 }
 echo "PASS: all ten disk/network/interface entry points preserve named rows\n";
