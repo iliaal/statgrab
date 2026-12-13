@@ -93,6 +93,8 @@ See CHANGELOG.md for the full list.
      <file name="named-rows.c" role="test" />
      <file name="named-rows.php" role="test" />
      <file name="slow-statvfs.c" role="test" />
+     <file name="user-rows.c" role="test" />
+     <file name="user-rows.php" role="test" />
      <file name="zts-driver.c" role="test" />
      <file name="zts-fs.php" role="test" />
      <file name="zts-list.php" role="test" />

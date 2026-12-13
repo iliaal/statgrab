@@ -44,6 +44,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
   rows in each result. A 69-process poll used 160,160 bytes of peak PHP
   memory before and 105,216 bytes after on Linux x86-64 (AMD EPYC 9V74,
   PHP 8.4.28, bundled libstatgrab). Row keys and values are unchanged.
+- `sg_user_stats()` and `Statgrab::users()` share field names across login
+  rows in each result. Polling 128 replayed login records used 70,368 instead
+  of 102,944 bytes of incremental peak PHP memory on AMD EPYC 9V74 Linux
+  x86-64 (PHP 8.4.28, external libstatgrab 0.92.1). Rows are unchanged.
 
 ## [2.3.3] - 2026-11-27
 

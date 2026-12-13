@@ -90,7 +90,7 @@ jobs:
           ./configure --with-statgrab
           make -j$(nproc)
 
-      - name: Test numeric device and interface names
+      - name: Test named device, interface and user rows
         run: sh tests/named-rows.sh
 
       - name: Test unknown interface link speed
