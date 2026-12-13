@@ -391,6 +391,16 @@ static void php_sg_swap(zval *return_value)
 	PHP_SG_ADD_LONG(return_value, "systime", s[0].systime);
 }
 
+#define PHP_SG_NETWORK_FIELDS(X) \
+	X(sent, tx) \
+	X(received, rx) \
+	X(packets_received, ipackets) \
+	X(packets_transmitted, opackets) \
+	X(receive_errors, ierrors) \
+	X(transmit_errors, oerrors) \
+	X(collisions, collisions) \
+	X(time_frame, systime)
+
 static void php_sg_network(zval *return_value, int diff)
 {
 	size_t entries = 0;
@@ -405,21 +415,35 @@ static void php_sg_network(zval *return_value, int diff)
 	}
 
 	array_init(return_value);
+	if (entries == 0 || PHP_SG_HAS_OOM()) {
+		return;
+	}
+
+	/* All rows retain the same request-local field-name strings. */
+#define PHP_SG_NETWORK_KEY(name, member) zend_string_init(#name, sizeof(#name) - 1, 0),
+	zend_string *keys[] = { PHP_SG_NETWORK_FIELDS(PHP_SG_NETWORK_KEY) };
+#undef PHP_SG_NETWORK_KEY
+
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row;
-		array_init(&row);
-		PHP_SG_ADD_LONG(&row, "sent",                ns[i].tx);
-		PHP_SG_ADD_LONG(&row, "received",            ns[i].rx);
-		PHP_SG_ADD_LONG(&row, "packets_received",    ns[i].ipackets);
-		PHP_SG_ADD_LONG(&row, "packets_transmitted", ns[i].opackets);
-		PHP_SG_ADD_LONG(&row, "receive_errors",      ns[i].ierrors);
-		PHP_SG_ADD_LONG(&row, "transmit_errors",     ns[i].oerrors);
-		PHP_SG_ADD_LONG(&row, "collisions",          ns[i].collisions);
-		PHP_SG_ADD_LONG(&row, "time_frame",          ns[i].systime);
+		zval row, cell;
+		size_t field = 0;
+		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
+#define PHP_SG_NETWORK_VALUE(name, member) do { \
+			ZVAL_LONG(&cell, (zend_long) ns[i].member); \
+			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
+		} while (0);
+		PHP_SG_NETWORK_FIELDS(PHP_SG_NETWORK_VALUE)
+#undef PHP_SG_NETWORK_VALUE
 
 		php_sg_add_named_row(return_value, ns[i].interface_name, &row);
 	}
+
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		zend_string_release(keys[i]);
+	}
 }
+
+#undef PHP_SG_NETWORK_FIELDS
 
 static void php_sg_iface(zval *return_value)
 {

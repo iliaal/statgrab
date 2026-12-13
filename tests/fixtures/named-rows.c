@@ -44,6 +44,13 @@ sg_network_io_stats *sg_get_network_io_stats(size_t *entries)
     for (size_t i = 0; i < ROWS; i++) {
         rows[i].interface_name = names[i];
         rows[i].tx = i;
+        rows[i].rx = 100 + i;
+        rows[i].ipackets = 200 + i;
+        rows[i].opackets = 300 + i;
+        rows[i].ierrors = 400 + i;
+        rows[i].oerrors = 500 + i;
+        rows[i].collisions = 600 + i;
+        rows[i].systime = 700 + i;
     }
     *entries = ROWS;
     return rows;
