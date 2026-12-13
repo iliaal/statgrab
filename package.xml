@@ -138,7 +138,9 @@ See CHANGELOG.md for the full list.
 <file name="033-process-session-id.phpt" role="test" />
 <file name="034-process-title-cap.phpt" role="test" />
 <file name="035-valid-filesystems-memory-limit.phpt" role="test" />
+<file name="036-invalid-argument-warnings.phpt" role="test" />
 <file name="037-library-source.phpt" role="test" />
+<file name="038-process-row-lifetime.phpt" role="test" />
 <file name="zts-valid-filesystems.sh" role="test" />
 <file name="zts-fs-stall.sh" role="test" />
 <file name="zts-stale-error.sh" role="test" />
