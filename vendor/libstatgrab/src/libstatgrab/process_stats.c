@@ -9,6 +9,7 @@
  * Local change (2026-12-09): Linux process names read from /proc/PID/stat.
  * Local change (2026-12-10): Linux session IDs read from the same record.
  * Local change (2026-12-11): Linux cpu_percent counts the hundredths in /proc/uptime.
+ * Local change (2026-12-13): fast path for the Linux /proc/PID/stat fields.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -299,6 +300,68 @@ adjust_procname_cmndline(char *proctitle, size_t len) {
 }
 #endif
 
+#if defined(LINUX)
+/* The kernel writes the fields after the name as " S" and then a single
+ * space before each decimal. Read state through rss (field 24) that way;
+ * any other form returns 0 and is left to proc_stat_fmt. kinds follows
+ * proc_stat_fmt: 'd' takes a '-' as %d does, 'u' takes none, and upper
+ * case marks a field that is kept. */
+static int
+sg_parse_linux_proc_stat(const char *p, char *state, pid_t *parent, pid_t *pgid,
+                         pid_t *sessid, unsigned long *utime, unsigned long *stime,
+                         int *nice, unsigned long long *starttime,
+                         unsigned long long *size, unsigned long long *resident) {
+	static const char kinds[] = "DDDdduuuuuUUdddDddUUU";
+	unsigned long long values[sizeof(kinds) - 1];
+	size_t field;
+
+	if( p[0] != ' ' || !isgraph((unsigned char)p[1]) ) {
+		return 0;
+	}
+	*state = p[1];
+	p += 2;
+	for( field = 0; field < sizeof(kinds) - 1; ++field ) {
+		const char *start;
+		unsigned long long value = 0;
+		int negative = 0;
+		/* Kept fields stay below each type's limit, so no value wraps. */
+		size_t max_digits = kinds[field] == 'D' ? 9
+		    : kinds[field] == 'U' ? (field < 13 && sizeof(unsigned long) < 8 ? 9 : 19)
+		    : (size_t)-1;
+
+		if( *p++ != ' ' ) {
+			return 0;
+		}
+		if( *p == '-' && (kinds[field] == 'd' || kinds[field] == 'D') ) {
+			negative = 1;
+			++p;
+		}
+		start = p;
+		while( *p >= '0' && *p <= '9' ) {
+			if( (size_t)(p - start) == max_digits ) {
+				return 0;
+			}
+			value = value * 10 + (unsigned)(*p++ - '0');
+		}
+		if( p == start ) {
+			return 0;
+		}
+		values[field] = negative ? 0 - value : value;
+	}
+
+	*parent = (pid_t)(long long)values[0];
+	*pgid = (pid_t)(long long)values[1];
+	*sessid = (pid_t)(long long)values[2];
+	*utime = (unsigned long)values[10];
+	*stime = (unsigned long)values[11];
+	*nice = (int)(long long)values[15];
+	*starttime = values[18];
+	*size = values[19];
+	*resident = values[20];
+	return 1;
+}
+#endif
+
 static sg_error
 sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 
@@ -499,7 +562,15 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		read_ptr = strrchr(read_buf, ')');
 		if( name_ptr != NULL && read_ptr != NULL && name_ptr < read_ptr ) {
 			rc = sscanf(read_buf, FMT_PID_T, &proc_stats_ptr[proc_items].pid);
-			if( rc == 1 ) {
+			if( rc == 1 && sg_parse_linux_proc_stat(read_ptr + 1, &s,
+				       &proc_stats_ptr[proc_items].parent,
+				       &proc_stats_ptr[proc_items].pgid, &proc_stats_ptr[proc_items].sessid,
+				       &utime, &stime, &proc_stats_ptr[proc_items].nice,
+				       &starttime, &proc_stats_ptr[proc_items].proc_size,
+				       &proc_stats_ptr[proc_items].proc_resident) ) {
+				rc = 11;
+			}
+			else if( rc == 1 ) {
 				rc += sscanf(read_ptr + 1, proc_stat_fmt,
 				       &s, &proc_stats_ptr[proc_items].parent,
 				       &proc_stats_ptr[proc_items].pgid, &proc_stats_ptr[proc_items].sessid,
