@@ -30,6 +30,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
   and `Statgrab::disks()` share the three field names within each result.
   A 29-device totals poll used 13,272 instead of 16,184 bytes of peak PHP
   memory on Linux x86-64 (AMD EPYC 9V74, PHP 8.4.28, bundled libstatgrab).
+- `sg_network_stats()`, `sg_network_stats_diff()` and `Statgrab::network()`
+  share field names across interface I/O rows in each result. A replay of
+  128 interface totals used 60,800 instead of 102,456 bytes of incremental
+  peak PHP memory on AMD EPYC 9V74 Linux x86-64 (PHP 8.4.28, bundled
+  libstatgrab). Row keys and counters are unchanged.
 - Bundled libstatgrab scans ordinary Linux `/proc/net/dev` rows directly.
   On x86-64, network totals went from 18.81 to 5.02 µs per call and diffs
   from 22.23 to 6.12 µs with one interface. On a 128-interface replay, totals

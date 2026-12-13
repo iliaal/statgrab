@@ -19,7 +19,17 @@ $diskExpected = array_map(
     static fn(int $i): array => ['read' => $i, 'written' => 100 + $i, 'time_frame' => 200 + $i],
     range(0, 14)
 );
+$networkExpected = array_map(
+    static fn(int $i): array => [
+        'sent' => $i, 'received' => 100 + $i, 'packets_received' => 200 + $i,
+        'packets_transmitted' => 300 + $i, 'receive_errors' => 400 + $i,
+        'transmit_errors' => 500 + $i, 'collisions' => 600 + $i,
+        'time_frame' => 700 + $i,
+    ],
+    range(0, 14)
+);
 $heldDisks = [];
+$heldNetworks = [];
 foreach ($calls as $i => [$call, $field]) {
     $rows = $call();
     if (!is_array($rows) || array_column($rows, $field) !== range(0, 14)
@@ -32,11 +42,21 @@ foreach ($calls as $i => [$call, $field]) {
             throw new RuntimeException("Wrong disk field values or order in call $i");
         }
         $heldDisks[] = $rows;
+    } elseif ($field === 'sent') {
+        if (array_values($rows) !== $networkExpected) {
+            throw new RuntimeException("Wrong network field values or order in call $i");
+        }
+        $heldNetworks[] = $rows;
     }
 }
 foreach ($heldDisks as $rows) {
     if (array_keys($rows) !== $keys || array_values($rows) !== $diskExpected) {
         throw new RuntimeException('A later poll changed a held disk result');
+    }
+}
+foreach ($heldNetworks as $rows) {
+    if (array_keys($rows) !== $keys || array_values($rows) !== $networkExpected) {
+        throw new RuntimeException('A later poll changed a held network result');
     }
 }
 echo "PASS: all ten disk/network/interface entry points preserve named rows\n";
