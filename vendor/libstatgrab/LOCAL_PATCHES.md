@@ -216,6 +216,18 @@ GHSA-89gf-hjq6-43hf) and a heap overflow when a zero-item diff vector grows
 to one item (444af296, GHSA-p29q-x496-4gjf). `tests/c/diff-shrink.sh` covers
 both.
 
+### 0015-linux-proc-stat-field-scan.patch (2026-12-13)
+
+`src/libstatgrab/process_stats.c` reads the fields after the name in
+Linux `/proc/PID/stat` directly when the record has the kernel's form:
+one space before the state and before each field, a sign only on
+signed fields, and few enough digits that no kept value wraps. Any
+other record still goes through the original scanf format. Values and
+skipped processes are unchanged. `tests/c/proc-stat.sh` checks the row
+and the parser path for each form.
+
+Local only; not submitted upstream.
+
 ### 0012-check-getloadavg-result.patch (2026-12-10)
 
 `src/libstatgrab/load_stats.c` — the `getloadavg()` path requires all three
