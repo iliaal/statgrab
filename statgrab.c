@@ -680,25 +680,49 @@ static void php_sg_users(zval *return_value)
 	}
 
 	array_init(return_value);
+	if (entries == 0 || PHP_SG_HAS_OOM()) {
+		return;
+	}
+
+	/* Keep one copy of each field name for all login rows in this result. */
+	zend_string *keys[] = {
+		zend_string_init(ZEND_STRL("login_name"), 0),
+		zend_string_init(ZEND_STRL("device"), 0),
+		zend_string_init(ZEND_STRL("hostname"), 0),
+		zend_string_init(ZEND_STRL("pid"), 0),
+		zend_string_init(ZEND_STRL("login_time"), 0),
+		zend_string_init(ZEND_STRL("systime"), 0),
+		zend_string_init(ZEND_STRL("record_id"), 0),
+	};
+
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row;
+		zval row, cell;
 		array_init(&row);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "login_name", us[i].login_name);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "device",     us[i].device);
-		PHP_SG_ADD_STRING_OR_EMPTY(&row, "hostname",   us[i].hostname);
-		PHP_SG_ADD_LONG(&row, "pid",        us[i].pid);
-		PHP_SG_ADD_LONG(&row, "login_time", us[i].login_time);
-		PHP_SG_ADD_LONG(&row, "systime",    us[i].systime);
+
+		ZVAL_STRING(&cell, us[i].login_name ? us[i].login_name : "");
+		zend_hash_add_new(Z_ARRVAL(row), keys[0], &cell);
+		ZVAL_STRING(&cell, us[i].device ? us[i].device : "");
+		zend_hash_add_new(Z_ARRVAL(row), keys[1], &cell);
+		ZVAL_STRING(&cell, us[i].hostname ? us[i].hostname : "");
+		zend_hash_add_new(Z_ARRVAL(row), keys[2], &cell);
+		ZVAL_LONG(&cell, (zend_long) us[i].pid);
+		zend_hash_add_new(Z_ARRVAL(row), keys[3], &cell);
+		ZVAL_LONG(&cell, (zend_long) us[i].login_time);
+		zend_hash_add_new(Z_ARRVAL(row), keys[4], &cell);
+		ZVAL_LONG(&cell, (zend_long) us[i].systime);
+		zend_hash_add_new(Z_ARRVAL(row), keys[5], &cell);
 
 		/* record_id is binary. */
 		if (us[i].record_id && us[i].record_id_size > 0) {
-			add_assoc_stringl_ex(&row, "record_id", sizeof("record_id") - 1,
-				us[i].record_id, us[i].record_id_size);
+			ZVAL_STRINGL(&cell, us[i].record_id, us[i].record_id_size);
 		} else {
-			add_assoc_string_ex(&row, "record_id", sizeof("record_id") - 1, "");
+			ZVAL_EMPTY_STRING(&cell);
 		}
-
+		zend_hash_add_new(Z_ARRVAL(row), keys[6], &cell);
 		add_next_index_zval(return_value, &row);
+	}
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		zend_string_release(keys[i]);
 	}
 }
 
