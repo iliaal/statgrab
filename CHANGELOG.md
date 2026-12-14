@@ -24,6 +24,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ### Changed
 
 - Bundled libstatgrab on Linux reads the `/proc/PID/stat` fields after the process name without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 689 µs instead of 809 µs and `sg_process_count()` 673 µs instead of 778 µs (median of 21 runs, Linux x86-64, Intel Xeon @ 2.30GHz).
+- Bundled libstatgrab on Linux and Cygwin parses the aggregate CPU and first
+  interrupt, context-switch and soft-interrupt counters directly when they
+  use whitespace-delimited unsigned decimal fields of up to 19 digits.
+  On Linux x86-64 (AMD EPYC 9V74), `sg_cpu_totals()` fell from 7.17 to
+  6.31 µs per live poll. Unusual rows still use the original parser.
 - Bundled libstatgrab scans only the needed memory and swap rows in `/proc/meminfo` on Linux and Cygwin. On Linux x86-64, `sg_memory_stats()` fell from 9.18 to 4.68 µs and `sg_swap_stats()` from 5.18 to 3.98 µs per poll. Counters are unchanged.
 - Bundled libstatgrab reads Linux disk counters faster by scanning ordinary
   `/proc/diskstats` rows directly. Device names and byte counts are unchanged.
