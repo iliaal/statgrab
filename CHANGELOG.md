@@ -58,6 +58,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
   rows in each result. Polling 128 replayed login records used 70,368 instead
   of 102,944 bytes of incremental peak PHP memory on AMD EPYC 9V74 Linux
   x86-64 (PHP 8.4.28, external libstatgrab 0.92.1). Rows are unchanged.
+- `sg_network_iface_stats()` and `Statgrab::interfaces()` share field names
+  across interface rows in each result. A replay of 128 interfaces used
+  61,656 instead of 81,976 bytes of incremental peak PHP memory on AMD EPYC
+  9V74 Linux x86-64 (PHP 8.4.28, external libstatgrab 0.92.1).
+  Field order and values are unchanged.
 
 ## [2.3.3] - 2026-11-27
 
