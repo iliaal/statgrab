@@ -236,3 +236,17 @@ reports `SG_ERROR_PARSE` with the `getloadavg` error argument. Other platform
 paths are unchanged. The bundled Linux regression is `tests/c/loadavg.sh`.
 
 Local only; not submitted upstream.
+
+### 0016-proc-cpu-counter-scan.patch (2026-12-14)
+
+`src/libstatgrab/cpu_stats.c` — on Linux and Cygwin, scan ordinary
+whitespace-delimited decimal counters on the aggregate CPU, interrupt,
+context-switch and soft-interrupt lines in `/proc/stat`. Keep scanf for
+other forms, including the older four-column aggregate, signed syntax and
+20-digit counters. Totals, diffs and percentage calls share the collector.
+
+Reproducer: `tests/c/cpu-counters.sh` against an instrumented bundled
+archive. The fixture checks counters and counts scanf fallbacks for ordinary
+and unusual samples; live PHP polling measures the complete call.
+
+Local only; not submitted upstream.

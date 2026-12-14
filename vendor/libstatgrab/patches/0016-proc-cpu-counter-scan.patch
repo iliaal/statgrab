@@ -1,0 +1,109 @@
+diff --git a/src/libstatgrab/cpu_stats.c b/src/libstatgrab/cpu_stats.c
+index e79b303..3df4244 100644
+--- a/src/libstatgrab/cpu_stats.c
++++ b/src/libstatgrab/cpu_stats.c
+@@ -5,6 +5,7 @@
+  * Copyright (C) 2003-2019 Tim Bishop
+  * Copyright (C) 2003-2013 Adam Sampson
+  * Copyright (C) 2012-2019 Jens Rehsack
++ * Local change (2026-12-14): scan ordinary /proc/stat CPU counters directly.
+  * 
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+@@ -53,6 +54,48 @@ EASY_COMP_CLEANUP_FN(cpu,SG_CPU_IDX_COUNT)
+ EASY_COMP_SETUP(cpu,SG_CPU_IDX_COUNT,NULL);
+ #endif
+ 
++#if defined(LINUX) || defined(CYGWIN)
++/* Ordinary procfs counters are short unsigned decimal fields. Let scanf
++ * handle other forms, including signs, overflow and unusual whitespace. */
++static int
++scan_cpu_counter(const char **cursor, unsigned long long *out) {
++	const char *p = *cursor;
++	unsigned long long value = 0;
++	const char *first;
++
++	while( *p == ' ' || *p == '\t' ) {
++		++p;
++	}
++	first = p;
++	while( (unsigned)(*p - '0') < 10 ) {
++		value = value * 10 + (*p++ - '0');
++	}
++	if( p == first || p - first > 19 || (*p != ' ' && *p != '\t' && *p != '\n' && *p != '\0') ) {
++		return 0;
++	}
++	*cursor = p;
++	*out = value;
++	return 1;
++}
++
++static int
++scan_cpu_aggregate(const char *p, sg_cpu_stats *stats) {
++	unsigned long long fields[5];
++	unsigned i;
++	for( i = 0; i < 5; ++i ) {
++		if( !scan_cpu_counter(&p, &fields[i]) ) {
++			return 0;
++		}
++	}
++	stats->user = fields[0];
++	stats->nice = fields[1];
++	stats->kernel = fields[2];
++	stats->idle = fields[3];
++	stats->iowait = fields[4];
++	return 1;
++}
++#endif
++
+ /* Internal function to fill cpu_stats. No need to resize - we don't have
+  * different stats per physical cpu.
+  */
+@@ -207,10 +250,11 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+ 		RETURN_WITH_SET_ERROR_WITH_ERRNO("cpu", SG_ERROR_OPEN, "/proc/stat");
+ 	}
+ 
+-	while( ( fgets(line, sizeof(line), f) != NULL ) && (matched < 4) ) {
+-		if( ( ( strncmp( line, "cpu", strlen("cpu" ) ) == 0 ) && isblank(line[strlen("cpu")]) ) ) {
++	while( (matched < 4) && ( fgets(line, sizeof(line), f) != NULL ) ) {
++		if( line[0] == 'c' && line[1] == 'p' && line[2] == 'u' && isblank(line[3]) ) {
+ 			/* The very first line should be cpu */
+-			proc_stat_cpu = sscanf(line, "cpu %llu %llu %llu %llu %llu",
++			proc_stat_cpu = scan_cpu_aggregate(line + 3, cpu_stats_buf)
++				? 5 : sscanf(line, "cpu %llu %llu %llu %llu %llu",
+ 				&cpu_stats_buf->user,
+ 				&cpu_stats_buf->nice,
+ 				&cpu_stats_buf->kernel,
+@@ -225,7 +269,9 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+ 			++matched;
+ 		}
+ 		else if( ( ( strncmp( line, "intr", strlen("intr" ) ) == 0 ) && isblank(line[strlen("intr")]) ) ) {
+-			proc_stat_cpu = sscanf(line, "intr %llu", &cpu_stats_buf->interrupts);
++			const char *counter = line + 4;
++			proc_stat_cpu = scan_cpu_counter(&counter, &cpu_stats_buf->interrupts)
++				? 1 : sscanf(line, "intr %llu", &cpu_stats_buf->interrupts);
+ 
+ 			if (proc_stat_cpu != 1) {
+ 				fclose(f);
+@@ -235,7 +281,9 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+ 			++matched;
+ 		}
+ 		else if( ( ( strncmp( line, "ctxt", strlen("ctxt" ) ) == 0 ) && isblank(line[strlen("ctxt")]) ) ) {
+-			proc_stat_cpu = sscanf(line, "ctxt %llu", &cpu_stats_buf->context_switches);
++			const char *counter = line + 4;
++			proc_stat_cpu = scan_cpu_counter(&counter, &cpu_stats_buf->context_switches)
++				? 1 : sscanf(line, "ctxt %llu", &cpu_stats_buf->context_switches);
+ 
+ 			if (proc_stat_cpu != 1) {
+ 				fclose(f);
+@@ -245,7 +293,9 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+ 			++matched;
+ 		}
+ 		else if( ( ( strncmp( line, "softirq", strlen("softirq" ) ) == 0 ) && isblank(line[strlen("softirq")]) ) ) {
+-			proc_stat_cpu = sscanf(line, "softirq %llu", &cpu_stats_buf->soft_interrupts);
++			const char *counter = line + 7;
++			proc_stat_cpu = scan_cpu_counter(&counter, &cpu_stats_buf->soft_interrupts)
++				? 1 : sscanf(line, "softirq %llu", &cpu_stats_buf->soft_interrupts);
+ 
+ 			if (proc_stat_cpu != 1) {
+ 				fclose(f);
