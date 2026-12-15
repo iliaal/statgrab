@@ -1,0 +1,172 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index 498ab5d..7cb81b5 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -10,6 +10,7 @@
+  * Local change (2026-12-10): Linux session IDs read from the same record.
+  * Local change (2026-12-11): Linux cpu_percent counts the hundredths in /proc/uptime.
+  * Local change (2026-12-13): fast path for the Linux /proc/PID/stat fields.
++ * Local change (2026-12-15): Linux /proc/PID/status read whole when it fits.
+  * 
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+@@ -362,6 +363,84 @@ sg_parse_linux_proc_stat(const char *p, char *state, pid_t *parent, pid_t *pgid,
+ }
+ #endif
+ 
++#if defined(LINUX)
++/* Next /proc/PID/status line that starts with key, searched from *cursor
++ * up to limit, with its newline cut. A NULL *cursor means the file did
++ * not fit read_buf, or its read failed, and is read line by line as before. */
++static char *
++sg_linux_status_line(FILE *f, char *buf, size_t size, char **cursor,
++                     const char *limit, const char *key) {
++	size_t key_len = strlen(key);
++	char *line = *cursor, *end;
++
++	if( line == NULL ) {
++		return sg_f_read_line(f, buf, size, key);
++	}
++	while( line < limit ) {
++		end = memchr(line, '\n', (size_t)(limit - line));
++		if( end == NULL ) {
++			end = (char *)limit;
++		}
++		else {
++			*end++ = '\0';
++		}
++		if( strncmp(line, key, key_len) == 0 ) {
++			*cursor = end;
++			return line;
++		}
++		line = end;
++	}
++	*cursor = line;
++	return NULL;
++}
++
++/* The kernel writes each value as the key, one tab and a decimal. Read up
++ * to max_digits digits, so no value wraps; any other form returns NULL
++ * and is left to the original sscanf. */
++static const char *
++sg_parse_linux_status_decimal(const char *p, size_t max_digits,
++                              unsigned long long *value) {
++	const char *start = p;
++	unsigned long long v = 0;
++
++	while( *p >= '0' && *p <= '9' ) {
++		if( (size_t)(p - start) == max_digits ) {
++			return NULL;
++		}
++		v = v * 10 + (unsigned)(*p++ - '0');
++	}
++	if( p == start ) {
++		return NULL;
++	}
++	*value = v;
++	return p;
++}
++
++/* "Uid:" and "Gid:": the real and effective IDs are the first two
++ * tab-separated decimals after the key. */
++static int
++sg_parse_linux_status_ids(const char *line, unsigned *real, unsigned *effective) {
++	unsigned long long r, e;
++	const char *p = line + 4;
++
++	if( *p++ != '\t' || ( p = sg_parse_linux_status_decimal(p, 9, &r) ) == NULL
++	    || *p++ != '\t' || sg_parse_linux_status_decimal(p, 9, &e) == NULL ) {
++		return 0;
++	}
++	*real = (unsigned)r;
++	*effective = (unsigned)e;
++	return 1;
++}
++
++static int
++sg_parse_linux_status_count(const char *line, size_t key_len,
++                            unsigned long long *count) {
++	const char *p = line + key_len;
++
++	return *p == '\t' && sg_parse_linux_status_decimal(p + 1, 19, count) != NULL;
++}
++#endif
++
+ static sg_error
+ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 
+@@ -379,7 +458,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 	FILE *f;
+ 	char s;
+ 	char read_buf[READBUF_LENGTH+1];
+-	char *read_ptr, *name_ptr;
++	char *read_ptr, *name_ptr, *line, *cursor;
++	const char *limit;
+ 	/* XXX or we detect max command line length in ./configure */
+ 	unsigned long stime, utime;
+ 	unsigned long long starttime;
+@@ -636,30 +716,53 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 			continue;
+ 		}
+ 
++		/* One read instead of a stdio line per field. A file that fills
++		 * read_buf, or a read error, starts over line by line. */
++		len = fread(read_buf, 1, sizeof(read_buf) - 1, f);
++		read_buf[len] = '\0';
++		if( len < sizeof(read_buf) - 1 && !ferror(f) ) {
++			cursor = read_buf;
++		}
++		else {
++			cursor = NULL;
++			rewind(f);
++		}
++		limit = read_buf + len;
++
+ 		/* XXX is it sure that "Uid:" is always found before "Gid:"? */
+-		if( sg_f_read_line(f, read_buf, sizeof(read_buf), "Uid:") == NULL ) {
++		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "Uid:") ) == NULL ) {
+ 			fclose(f);
+ 			++pid_item;
+ 			continue;
+ 		}
+-		sscanf(read_buf, "Uid:\t" FMT_UID_T "\t" FMT_UID_T "\t%*d\t%*d\n",
+-		       &proc_stats_ptr[proc_items].uid, &proc_stats_ptr[proc_items].euid);
++		if( !sg_parse_linux_status_ids(line, &proc_stats_ptr[proc_items].uid,
++		                               &proc_stats_ptr[proc_items].euid) )
++			sscanf(line, "Uid:\t" FMT_UID_T "\t" FMT_UID_T "\t%*d\t%*d\n",
++			       &proc_stats_ptr[proc_items].uid, &proc_stats_ptr[proc_items].euid);
+ 
+-		if( sg_f_read_line(f, read_buf, sizeof(read_buf), "Gid:") == NULL ) {
++		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "Gid:") ) == NULL ) {
+ 			fclose(f);
+ 			++pid_item;
+ 			continue;
+ 		}
+-		sscanf(read_buf, "Gid:\t" FMT_GID_T "\t" FMT_GID_T "\t%*d\t%*d\n",
+-		       &proc_stats_ptr[proc_items].gid, &proc_stats_ptr[proc_items].egid);
+-
+-		if( sg_f_read_line(f, read_buf, sizeof(read_buf), "voluntary_ctxt_switches:") != NULL )
+-			sscanf(read_buf, "voluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].voluntary_context_switches);
++		if( !sg_parse_linux_status_ids(line, &proc_stats_ptr[proc_items].gid,
++		                               &proc_stats_ptr[proc_items].egid) )
++			sscanf(line, "Gid:\t" FMT_GID_T "\t" FMT_GID_T "\t%*d\t%*d\n",
++			       &proc_stats_ptr[proc_items].gid, &proc_stats_ptr[proc_items].egid);
++
++		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "voluntary_ctxt_switches:") ) != NULL ) {
++			if( !sg_parse_linux_status_count(line, sizeof("voluntary_ctxt_switches:") - 1,
++			                                 &proc_stats_ptr[proc_items].voluntary_context_switches) )
++				sscanf(line, "voluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].voluntary_context_switches);
++		}
+ 		else
+ 			proc_stats_ptr[proc_items].voluntary_context_switches = 0;
+ 
+-		if( sg_f_read_line(f, read_buf, sizeof(read_buf), "nonvoluntary_ctxt_switches:") != NULL )
+-			sscanf(read_buf, "nonvoluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].involuntary_context_switches);
++		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "nonvoluntary_ctxt_switches:") ) != NULL ) {
++			if( !sg_parse_linux_status_count(line, sizeof("nonvoluntary_ctxt_switches:") - 1,
++			                                 &proc_stats_ptr[proc_items].involuntary_context_switches) )
++				sscanf(line, "nonvoluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].involuntary_context_switches);
++		}
+ 		else
+ 			proc_stats_ptr[proc_items].involuntary_context_switches = 0;
+ 
