@@ -105,7 +105,7 @@ static int cookie_seek(void *c, off64_t *offset, int whence)
 
 FILE *__real_fopen(const char *path, const char *mode);
 int __real_fclose(FILE *f);
-char *__real_fgets(char *s, int size, FILE *f);
+char *__real_sg_f_read_line(FILE *f, char *buf, size_t size, const char *key);
 
 FILE *__wrap_fopen(const char *path, const char *mode)
 {
@@ -126,12 +126,14 @@ int __wrap_fclose(FILE *f)
 	return __real_fclose(f);
 }
 
-char *__wrap_fgets(char *s, int size, FILE *f)
+/* Count the line reader by its own entry point: fortified builds can
+ * call __fgets_chk in place of fgets, so wrapping fgets misses it. */
+char *__wrap_sg_f_read_line(FILE *f, char *buf, size_t size, const char *key)
 {
 	if (f == served) {
 		++line_reads;
 	}
-	return __real_fgets(s, size, f);
+	return __real_sg_f_read_line(f, buf, size, key);
 }
 
 /* Count scans of status lines while this record is open; other

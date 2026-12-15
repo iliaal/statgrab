@@ -25,7 +25,7 @@ esac
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -DPROC_STATUS_SCANF_WRAPPER="__wrap_$scanf_symbol" \
     -I"$lib" "$src/tests/c/proc-status.c" -o "$work/proc-status" \
-    -Wl,--wrap=fopen,--wrap=fclose,--wrap=fgets,--wrap="$scanf_symbol" "$lib/.libs/libstatgrab.a" -lpthread
+    -Wl,--wrap=fopen,--wrap=fclose,--wrap=sg_f_read_line,--wrap="$scanf_symbol" "$lib/.libs/libstatgrab.a" -lpthread
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/proc-status"
