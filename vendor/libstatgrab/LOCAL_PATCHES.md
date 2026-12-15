@@ -250,3 +250,22 @@ archive. The fixture checks counters and counts scanf fallbacks for ordinary
 and unusual samples; live PHP polling measures the complete call.
 
 Local only; not submitted upstream.
+
+### 0017-linux-proc-status-read.patch (2026-12-15)
+
+`src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_stats()`
+reads `/proc/PID/status` with one `fread()` when the file is shorter than
+the 4,095-byte read buffer and finds the `Uid:`, `Gid:` and two
+context-switch lines in memory, in the same order as before. It reads
+those values directly when each is one tab and a decimal of up to 9
+digits (IDs) or 19 digits (counts); any other form still goes through
+the original scanf format. A file that fills the buffer, or a read
+error, is read again from the start line by line as before. Values and
+skipped processes are unchanged, except that a read that fails once and
+then succeeds now keeps the process's row.
+
+Reproducer: `tests/c/proc-status.sh` against an instrumented bundled
+archive. It checks the row, the scanf fallbacks and which reader ran for
+29 forms, including files one byte under, at and over the buffer.
+
+Local only; not submitted upstream.
