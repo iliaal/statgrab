@@ -24,7 +24,7 @@ const CHILDREN_PER_CASE = 2;
 /* Every case puts the cap on the last byte of a character, so the title
  * must keep exactly 4097 - width bytes: all of them for ASCII, and the
  * characters before the split one for multibyte UTF-8. */
-$cases = ['ascii' => 'a', 'utf8-2' => "\u{e9}", 'utf8-3' => "\u{20ac}", 'utf8-4' => "\u{1f600}"];
+$cases = ['ascii' => 'a', 'ascii-other' => 'b', 'utf8-2' => "\u{e9}", 'utf8-3' => "\u{20ac}", 'utf8-4' => "\u{1f600}"];
 
 $children = [];
 register_shutdown_function(function () use (&$children) {
@@ -77,7 +77,7 @@ function spawn(array $argv): ?array
 }
 
 /* Measure the result size with ordinary titles; the limit set below leaves
- * room for that plus slack, but not for eight uncapped ~1 MB titles. */
+ * room for that plus slack, but not for uncapped ~1 MB titles. */
 $before = memory_get_usage();
 $rows = sg_process_stats();
 $baseline = memory_get_usage() - $before;
@@ -104,7 +104,9 @@ if ($size === null) {
 
 foreach ($cases as $case => $char) {
     $have = count(array_filter($children, fn($c) => $c['case'] === $case));
-    for ($i = $have; $i < CHILDREN_PER_CASE; $i++) {
+    /* Adjacent same-length titles with different text must not share a value. */
+    $target = $case === 'ascii-other' ? 1 : CHILDREN_PER_CASE;
+    for ($i = $have; $i < $target; $i++) {
         $child = spawn(build_argv($char, ...$size));
         if ($child === null) {
             echo "FAIL: spawn $case\n";
@@ -115,15 +117,33 @@ foreach ($cases as $case => $char) {
     }
 }
 
+foreach (['worker-prefix-long', 'worker-prefix'] as $marker) {
+    $child = spawn(['/bin/sh', '-c', 'read _', $marker]);
+    if ($child === null) {
+        echo "FAIL: spawn $marker\n";
+        exit(1);
+    }
+    $child['case'] = $marker;
+    $children[] = $child;
+}
+
 ini_set('memory_limit', (string)(memory_get_usage(true) + (int)(1.5 * $baseline) + (4 << 20)));
 
-$ok = array_fill_keys(array_keys($cases), 0);
-foreach (sg_process_stats() as $row) {
+$ok = array_fill_keys([...array_keys($cases), 'worker-prefix-long', 'worker-prefix'], 0);
+foreach (sg_process_stats(Statgrab::SORT_PID) as $row) {
     foreach ($children as $child) {
         if ($row['pid'] !== $child['pid']) {
             continue;
         }
         $title = $row['proc_title'];
+        if (!isset($cases[$child['case']])) {
+            if ($title !== $child['want']) {
+                echo "FAIL: wrong title for {$child['case']}\n";
+            } else {
+                $ok[$child['case']]++;
+            }
+            continue;
+        }
         $len = TITLE_MAX + 1 - strlen($cases[$child['case']]);
         if (strlen($title) !== $len) {
             echo "FAIL: {$child['case']} title is ", strlen($title), " bytes, want $len\n";
@@ -142,6 +162,9 @@ foreach ($ok as $case => $n) {
 ?>
 --EXPECT--
 ascii: 2 ok
+ascii-other: 1 ok
 utf8-2: 2 ok
 utf8-3: 2 ok
 utf8-4: 2 ok
+worker-prefix-long: 1 ok
+worker-prefix: 1 ok
