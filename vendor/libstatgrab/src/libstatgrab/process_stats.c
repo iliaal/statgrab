@@ -11,6 +11,7 @@
  * Local change (2026-12-11): Linux cpu_percent counts the hundredths in /proc/uptime.
  * Local change (2026-12-13): fast path for the Linux /proc/PID/stat fields.
  * Local change (2026-12-15): Linux /proc/PID/status read whole when it fits.
+ * Local change (2026-12-16): Linux sg_entire_process_count reads only /proc/PID/stat.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -302,6 +303,9 @@ adjust_procname_cmndline(char *proctitle, size_t len) {
 #endif
 
 #if defined(LINUX)
+/* Fields after the ") " that closes the process name. */
+static const char proc_stat_fmt[] = " %c " FMT_PID_T " " FMT_PID_T " " FMT_PID_T " %*d %*d %*u %*u %*u %*u %*u %lu %lu %*d %*d %*d %d %*d %*d %llu %llu %llu %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*d %*d";
+
 /* The kernel writes the fields after the name as " S" and then a single
  * space before each decimal. Read state through rss (field 24) that way;
  * any other form returns 0 and is left to proc_stat_fmt. kinds follows
@@ -450,8 +454,6 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 
 #if defined(LINUX)
 #define READBUF_LENGTH 4095
-	/* Fields after the ") " that closes the process name. */
-	static const char proc_stat_fmt[] = " %c " FMT_PID_T " " FMT_PID_T " " FMT_PID_T " %*d %*d %*u %*u %*u %*u %*u %lu %lu %*d %*d %*d %d %*d %*d %llu %llu %llu %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*u %*d %*d";
 	struct pids_in_proc_dir_t *pids_in_proc_dir;
 	size_t pid_item = 0;
 	char filename[MAX_FILE_LENGTH];
@@ -1685,6 +1687,96 @@ sg_get_process_count_int(sg_process_count *process_count_buf, const sg_vector *p
 	return SG_ERROR_NONE;
 }
 
+#if defined(LINUX)
+/* sg_entire_process_count needs only each process's state, so read
+ * /proc/PID/stat alone, not status and cmdline. A process counts when its
+ * stat record parses as sg_get_process_stats() requires; the stored
+ * process list is left as the last sg_get_process_stats() made it. */
+static sg_error
+sg_get_linux_process_count(sg_process_count *process_count_buf) {
+	struct pids_in_proc_dir_t *pids_in_proc_dir;
+	size_t pid_item = 0, len;
+	char filename[MAX_FILE_LENGTH];
+	char read_buf[4095 + 1];
+	char *name_ptr, *read_ptr;
+	char s;
+	pid_t pid, parent, pgid, sessid;
+	unsigned long utime, stime;
+	unsigned long long starttime, size, resident;
+	int fd, nice, rc;
+	ssize_t got;
+
+	if( NULL == ( pids_in_proc_dir = scan_proc_dir( PROC_LOCATION ) ) ) {
+		RETURN_FROM_PREVIOUS_ERROR( "process", sg_get_error() );
+	}
+
+	process_count_buf->total = 0;
+	process_count_buf->sleeping = 0;
+	process_count_buf->running = 0;
+	process_count_buf->zombie = 0;
+	process_count_buf->stopped = 0;
+	process_count_buf->unknown = 0;
+	process_count_buf->systime = time(NULL);
+
+	while( pids_in_proc_dir != NULL ) {
+		if( pids_in_proc_dir->nitems <= pid_item ) {
+			pids_in_proc_dir = free_pids_in_proc_dir( pids_in_proc_dir, false );
+			pid_item = 0;
+			continue;
+		}
+
+		snprintf(filename, MAX_FILE_LENGTH, PROC_LOCATION "/" FMT_PID_T "/stat", pids_in_proc_dir->items[pid_item++]);
+		if( ( fd = open(filename, O_RDONLY) ) == -1 ) {
+			continue;
+		}
+		/* Up to sizeof(read_buf) - 1 bytes, as the fread() in sg_get_process_stats(). */
+		len = 0;
+		while( len < sizeof(read_buf) - 1
+		       && ( got = read(fd, read_buf + len, sizeof(read_buf) - 1 - len) ) > 0 ) {
+			len += (size_t)got;
+		}
+		close(fd);
+		read_buf[len] = '\0';
+
+		name_ptr = strchr(read_buf, '(');
+		read_ptr = strrchr(read_buf, ')');
+		if( name_ptr == NULL || read_ptr == NULL || name_ptr >= read_ptr
+		    || sscanf(read_buf, FMT_PID_T, &pid) != 1 ) {
+			continue;
+		}
+		if( !sg_parse_linux_proc_stat(read_ptr + 1, &s, &parent, &pgid, &sessid,
+		                              &utime, &stime, &nice, &starttime, &size, &resident) ) {
+			rc = sscanf(read_ptr + 1, proc_stat_fmt, &s, &parent, &pgid, &sessid,
+			            &utime, &stime, &nice, &starttime, &size, &resident);
+			if( rc < 10 ) {
+				continue;
+			}
+		}
+
+		++process_count_buf->total;
+		switch (s) {
+		case 'S':
+			++process_count_buf->sleeping;
+			break;
+		case 'R':
+			++process_count_buf->running;
+			break;
+		case 'Z':
+			++process_count_buf->zombie;
+			break;
+		case 'T':
+		case 'D':
+			++process_count_buf->stopped;
+			break;
+		default:
+			++process_count_buf->unknown;
+		}
+	}
+
+	return SG_ERROR_NONE;
+}
+#endif
+
 sg_process_count *
 sg_get_process_count_of(sg_process_count_source pcs) {
 
@@ -1719,6 +1811,13 @@ sg_get_process_count_of(sg_process_count_source pcs) {
 		/* else fallthrough */
 
 	case sg_entire_process_count:
+#if defined(LINUX)
+		if( SG_ERROR_NONE == sg_get_linux_process_count(process_count) ) {
+			TRACE_LOG("process", "sg_get_process_count_of succeded");
+			return process_count;
+		}
+		return NULL;
+#endif
 		sg_get_process_stats(NULL);
 		process_stats_vector = process_glob->process_vectors[SG_PROC_STAT_IDX];
 		break;

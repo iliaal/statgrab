@@ -194,6 +194,27 @@ the driver's own `/proc/PID/stat` from fixed text through `--wrap=fopen`.
 
 Local only; not submitted upstream.
 
+### 0019-linux-process-count-stat-only.patch (2026-12-16)
+
+`src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_count()`
+(`sg_entire_process_count`) reads each process's `/proc/PID/stat` alone
+instead of building the full process list, which also opens
+`/proc/PID/status` and `/proc/PID/cmdline` and reads `/proc/uptime`.
+A process counts when its stat record parses as `sg_get_process_stats()`
+requires, so the tally by state matches the list's rows. Three
+differences: a process that exits between its stat and status or cmdline
+reads is still counted; an unreadable `/proc/uptime` no longer fails the
+count; and a full count no longer refreshes the stored list that
+`sg_last_process_count` reads (neither the extension nor the vendored
+`statgrab` and `saidar` tools ask for `sg_last_process_count`).
+
+Reproducer: `tests/c/proc-count.sh` against an instrumented bundled
+archive. It serves a fake `/proc` of 20 process directories and checks
+the tally against `sg_get_process_stats()` and that no status or cmdline
+file is opened.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
