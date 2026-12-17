@@ -1,6 +1,6 @@
 #!/bin/sh
-# Linux regression test for the error sg_get_fs_stats() reports when the
-# mount table cannot be opened. LIBSTATGRAB_DIR names a configured and built
+# Linux regression tests for mount-table errors and early filesystem filters.
+# LIBSTATGRAB_DIR names a configured and built
 # libstatgrab tree (default: the in-tree vendor/libstatgrab), built with
 # -fsanitize=address,undefined like the other tests in this directory.
 set -eu
@@ -25,7 +25,7 @@ if ! printf '%s\n' "$symbols" | grep __asan_report >/dev/null; then
 fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -I"$lib" "$src/tests/c/fs-setmntent.c" -o "$work/fs-setmntent" \
-    -Wl,--wrap=setmntent "$lib/.libs/libstatgrab.a" -lpthread
+    -Wl,--wrap=setmntent,--wrap=lstat "$lib/.libs/libstatgrab.a" -lpthread
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/fs-setmntent"

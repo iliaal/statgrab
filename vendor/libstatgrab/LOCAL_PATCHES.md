@@ -139,6 +139,18 @@ the ordinary and fallback records through the public libstatgrab reader.
 
 Local only; not submitted upstream.
 
+### 0009a-linux-filter-mounts-before-device-lookup.patch (2026-12-17)
+
+`src/libstatgrab/disk_stats.c` — on Linux, reject excluded mount types
+before copying mount strings or resolving the device path. The filter and
+mount order do not change, and the existing mount-table error path remains.
+
+`tests/c/fs-setmntent.sh` checks the mount-table error and, with a fixed
+mount list, verifies that accepted mounts still reach device lookup and excluded
+mounts never reach the device lookup.
+
+Local only; not submitted upstream.
+
 ### 0010-linux-network-counter-scan.patch (2026-12-08)
 
 `src/libstatgrab/network_stats.c` scans conventional Linux `/proc/net/dev`

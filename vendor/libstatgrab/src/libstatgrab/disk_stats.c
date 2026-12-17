@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
  * Local change (2026-12-06): fast path for Linux disk counters.
  * 
  * This library is free software; you can redistribute it and/or
@@ -1021,6 +1022,16 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 #ifdef WIN32
 		if( !mp.volume_serial ) /* skip unformatted disks - XXX recheck this for remote drives ... */
 			continue;
+#endif
+
+#if defined(LINUX) && defined(NEED_VECTOR_UPDATE)
+		/* Skip excluded Linux mounts before copying their strings or
+		 * resolving the device path. The caller holds the same filter
+		 * throughout the walk. */
+		if( !is_valid_fs_type(SG_FS_FSTYPENAME) ) {
+			errno = 0;
+			continue;
+		}
 #endif
 
 #ifdef NEED_VECTOR_UPDATE
