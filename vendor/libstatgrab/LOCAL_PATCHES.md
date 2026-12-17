@@ -214,16 +214,26 @@ instead of building the full process list, which also opens
 `/proc/PID/status` and `/proc/PID/cmdline` and reads `/proc/uptime`.
 A process counts when its stat record parses as `sg_get_process_stats()`
 requires, so the tally by state matches the list's rows. Three
-differences: a process that exits between its stat and status or cmdline
-reads is still counted; an unreadable `/proc/uptime` no longer fails the
-count; and a full count no longer refreshes the stored list that
-`sg_last_process_count` reads (neither the extension nor the vendored
-`statgrab` and `saidar` tools ask for `sg_last_process_count`).
+differences: a process whose stat record parses but whose `status` or
+`cmdline` the list cannot use is still counted; an unreadable
+`/proc/uptime` no longer fails the count; and a full count no longer
+refreshes the stored list that `sg_last_process_count` reads (neither the
+extension nor the vendored `statgrab` and `saidar` tools ask for
+`sg_last_process_count`).
+
+The first difference covers a live process as well as one that exits
+between the reads. `sg_get_process_stats()` skips the row when `status`
+cannot be opened, when it has no `Uid:` or `Gid:` line, or when `cmdline`
+cannot be opened or read (`process_stats.c`, the `continue` after each of
+those reads), and the count includes it. Each such process makes the
+count one higher than the number of rows, in its state's tally and in
+`total`.
 
 Reproducer: `tests/c/proc-count.sh` against an instrumented bundled
-archive. It serves a fake `/proc` of 20 process directories and checks
+archive. It serves a fake `/proc` of 22 process directories and checks
 the tally against `sg_get_process_stats()` and that no status or cmdline
-file is opened.
+file is opened. Two of them have a valid stat record and no `status` or
+no `cmdline` file: the list has 14 rows and the count 16.
 
 Local only; not submitted upstream.
 
