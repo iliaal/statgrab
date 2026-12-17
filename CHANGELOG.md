@@ -26,6 +26,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - `sg_process_stats()` and `Statgrab::processes()` share identical consecutive process titles within each result, after the existing UTF-8-aware cap. With 48 workers sharing the same command line, peak PHP allocation went from 131,376 to 82,352 bytes (Linux x86-64, PHP 8.4.28); elapsed time did not reliably change.
 - Bundled libstatgrab on Linux reads the `/proc/PID/stat` fields after the process name without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 689 µs instead of 809 µs and `sg_process_count()` 673 µs instead of 778 µs (median of 21 runs, Linux x86-64, Intel Xeon @ 2.30GHz).
 - Bundled libstatgrab on Linux reads `/proc/PID/status` in one read when it is shorter than 4,095 bytes, and its uid, gid and context-switch values without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 997 µs instead of 1,113 µs and `sg_process_count()` 961 µs instead of 1,078 µs (median of 41 runs of 400 calls, Linux x86-64, Intel Xeon @ 2.10GHz).
+- Bundled libstatgrab on Linux counts processes from `/proc/PID/stat` alone. With 86 processes, `sg_process_count()` and `Statgrab::processCount()` took 178 µs instead of 626 µs (median of 21 runs of 1,000 calls, Linux x86-64, Intel Xeon @ 2.30GHz).
 - Bundled libstatgrab on Linux and Cygwin parses the aggregate CPU and first
   interrupt, context-switch and soft-interrupt counters directly when they
   use whitespace-delimited unsigned decimal fields of up to 19 digits.
