@@ -1,0 +1,21 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 4f428d6..0be97fe 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,2 +8,3 @@
+  *
++ * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
+  * Local change (2026-12-06): fast path for Linux disk counters.
+@@ -1025,2 +1026,12 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
+
++#if defined(LINUX) && defined(NEED_VECTOR_UPDATE)
++		/* Skip excluded Linux mounts before copying their strings or
++		 * resolving the device path. The caller holds the same filter
++		 * throughout the walk. */
++		if( !is_valid_fs_type(SG_FS_FSTYPENAME) ) {
++			errno = 0;
++			continue;
++		}
++#endif
++
+ #ifdef NEED_VECTOR_UPDATE

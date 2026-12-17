@@ -42,6 +42,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 - Bundled libstatgrab scans only the needed memory and swap rows in `/proc/meminfo` on Linux and Cygwin. On Linux x86-64, `sg_memory_stats()` fell from 9.18 to 4.68 µs and `sg_swap_stats()` from 5.18 to 3.98 µs per poll. Counters are unchanged.
 - Bundled libstatgrab reads Linux disk counters faster by scanning ordinary
   `/proc/diskstats` rows directly. Device names and byte counts are unchanged.
+- Bundled libstatgrab on Linux skips copying mount strings and resolving
+  device paths for mounts excluded by the filesystem filter. With 10 ext4
+  mounts selected out of 59, `sg_fs_stats()` took 59.62 µs instead of
+  91.98 µs on AMD EPYC 9V74 Linux x86-64 (PHP 8.4.28). Mount records are
+  unchanged; a poll selecting all mounts showed no clear gain.
 - When returning disk I/O rows, `sg_diskio_stats()`, `sg_diskio_stats_diff()`
   and `Statgrab::disks()` share the three field names within each result.
   A 29-device totals poll used 13,272 instead of 16,184 bytes of peak PHP
