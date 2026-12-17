@@ -23,6 +23,13 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Bundled libstatgrab on Linux converts network I/O counters while scanning
+  ordinary `/proc/net/dev` rows, when counters are unsigned decimal fields
+  of up to 18 digits. Longer counters retain the previous number conversion;
+  other row formats retain regex parsing. On Linux x86-64 (AMD EPYC 9V74,
+  PHP 8.4.28), a replay of 128 container interfaces through
+  `sg_network_stats()` fell from 33.61 to 24.41 µs per poll, with identical
+  counters. A live single-interface poll showed no clear change.
 - `sg_process_stats()` and `Statgrab::processes()` share identical consecutive process titles within each result, after the existing UTF-8-aware cap. With 48 workers sharing the same command line, peak PHP allocation went from 131,376 to 82,352 bytes (Linux x86-64, PHP 8.4.28); elapsed time did not reliably change.
 - Bundled libstatgrab on Linux reads the `/proc/PID/stat` fields after the process name without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 689 µs instead of 809 µs and `sg_process_count()` 673 µs instead of 778 µs (median of 21 runs, Linux x86-64, Intel Xeon @ 2.30GHz).
 - Bundled libstatgrab on Linux reads `/proc/PID/status` in one read when it is shorter than 4,095 bytes, and its uid, gid and context-switch values without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 997 µs instead of 1,113 µs and `sg_process_count()` 961 µs instead of 1,078 µs (median of 41 runs of 400 calls, Linux x86-64, Intel Xeon @ 2.10GHz).

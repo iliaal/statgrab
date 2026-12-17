@@ -269,3 +269,14 @@ archive. It checks the row, the scanf fallbacks and which reader ran for
 29 forms, including files one byte under, at and over the buffer.
 
 Local only; not submitted upstream.
+
+### 0018-linux-network-counter-conversion.patch (2026-12-16)
+
+Linux network I/O now converts the seven exported counters during the
+decimal scan in src/libstatgrab/network_stats.c, rather than converting
+them in a second pass. Up to 18 digits fit the previous signed
+conversion; longer fields and rows that require the regex retain it.
+tests/c/netdev.sh covers long and overflowing counters, leading zeros,
+unusual names and separators, and rejected incomplete rows.
+
+Local only; not submitted upstream.

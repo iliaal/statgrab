@@ -1,0 +1,85 @@
+diff --git a/src/libstatgrab/network_stats.c b/src/libstatgrab/network_stats.c
+index 00c8eb2..3ce2063 100644
+--- a/src/libstatgrab/network_stats.c
++++ b/src/libstatgrab/network_stats.c
+@@ -150,10 +150,10 @@ EXTENDED_COMP_SETUP(network,SG_NETWORK_MAX_IDX,NULL);
+ static regex_t network_io_rx;
+ #define RX_MATCH_COUNT (8+1)
+ 
+-/* Fill the same captures as the regex for conventional /proc/net/dev rows.
+- * Keep the regex for names or separators outside this narrower grammar. */
++/* Capture the same name and convert the same counters as the regex path.
++ * Keep the regex for names or separators outside the usual /proc/net/dev grammar. */
+ static int
+-sg_network_io_scan(const char *line, regmatch_t match[RX_MATCH_COUNT]) {
++sg_network_io_scan(char *line, regmatch_t match[RX_MATCH_COUNT], unsigned long long counters[RX_MATCH_COUNT]) {
+ 	static const unsigned char capture[] = {2, 3, 4, 0, 0, 0, 0, 0, 5, 6, 7, 0, 0, 8};
+ 	const char *p = line;
+ 	while (*p == ' ' || *p == '\t')
+@@ -172,12 +172,25 @@ sg_network_io_scan(const char *line, regmatch_t match[RX_MATCH_COUNT]) {
+ 		while (*p == ' ' || *p == '\t')
+ 			++p;
+ 		const char *digits = p;
+-		while (*p >= '0' && *p <= '9')
+-			++p;
++		if (capture[i]) {
++			unsigned long long value = 0;
++			while (*p >= '0' && *p <= '9') {
++				value = value * 10 + (*p - '0');
++				++p;
++			}
++			/* Eighteen digits always fit the old signed conversion. */
++			if (p - digits < 19) {
++				counters[capture[i]] = value;
++			} else {
++				regmatch_t number = { .rm_so = digits - line };
++				counters[capture[i]] = sg_get_ll_match(line, &number);
++			}
++		} else {
++			while (*p >= '0' && *p <= '9')
++				++p;
++		}
+ 		if (p == digits || (i + 1 < sizeof(capture) && *p != ' ' && *p != '\t'))
+ 			return 0;
+-		if (capture[i])
+-			match[capture[i]].rm_so = digits - line;
+ 	}
+ 	return 1;
+ }
+@@ -635,9 +648,12 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
+ 	}
+ 
+ 	while((fgets(line, sizeof(line), f)) != NULL){
+-		if (!sg_network_io_scan(line, line_match) &&
+-		    regexec(&network_io_rx, line, RX_MATCH_COUNT, line_match, 0) != 0) {
+-			continue;
++		unsigned long long counters[RX_MATCH_COUNT];
++		if (!sg_network_io_scan(line, line_match, counters)) {
++			if (regexec(&network_io_rx, line, RX_MATCH_COUNT, line_match, 0) != 0)
++				continue;
++			for (size_t i = 2; i < RX_MATCH_COUNT; ++i)
++				counters[i] = sg_get_ll_match(line, &line_match[i]);
+ 		}
+ 
+ 		VECTOR_UPDATE(network_io_stats_vector_ptr, interfaces + 1, network_io_ptr, sg_network_io_stats);
+@@ -648,13 +664,13 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
+ 		}
+ 
+ 		network_io_ptr[interfaces].interface_name = sg_get_string_match(line, &line_match[1]);
+-		network_io_ptr[interfaces].rx = sg_get_ll_match(line, &line_match[2]);
+-		network_io_ptr[interfaces].tx = sg_get_ll_match(line, &line_match[5]);
+-		network_io_ptr[interfaces].ipackets = sg_get_ll_match(line, &line_match[3]);
+-		network_io_ptr[interfaces].opackets = sg_get_ll_match(line, &line_match[6]);
+-		network_io_ptr[interfaces].ierrors = sg_get_ll_match(line, &line_match[4]);
+-		network_io_ptr[interfaces].oerrors = sg_get_ll_match(line, &line_match[7]);
+-		network_io_ptr[interfaces].collisions = sg_get_ll_match(line, &line_match[8]);
++		network_io_ptr[interfaces].rx = counters[2];
++		network_io_ptr[interfaces].tx = counters[5];
++		network_io_ptr[interfaces].ipackets = counters[3];
++		network_io_ptr[interfaces].opackets = counters[6];
++		network_io_ptr[interfaces].ierrors = counters[4];
++		network_io_ptr[interfaces].oerrors = counters[7];
++		network_io_ptr[interfaces].collisions = counters[8];
+ 		network_io_ptr[interfaces].systime = time(NULL);
+ 
+ 		++interfaces;
