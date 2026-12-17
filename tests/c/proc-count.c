@@ -2,7 +2,8 @@
  * /proc with one directory per case, each with a stat record, a status
  * and a cmdline file, and checks that the count tallies the same rows by
  * state as sg_get_process_stats() and that it opens no status or cmdline
- * file. */
+ * file. Two cases leave out the status or the cmdline file: the list skips
+ * those rows and the count still includes them (LOCAL_PATCHES.md, 0019). */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <fcntl.h>
@@ -30,12 +31,14 @@
 #define READ_BUF 4095 /* sizeof(read_buf) - 1 in process_stats.c */
 
 enum { RUN, SLEEP, STOP, ZOMBIE, UNKNOWN, SKIPPED };
+enum { BOTH_FILES, NO_STATUS, NO_CMDLINE };
 
 static const struct {
 	const char *label, *record; /* record NULL: no stat file; a record
 	                             * that starts with '!' is written without its PID */
 	int want;
 	long pad_to; /* > 0: pad the record with " 0" fields to this length */
+	int side; /* NO_STATUS or NO_CMDLINE: the list skips the row, the count keeps it */
 } cases[] = {
 	{"running", "(r) R" TAIL, RUN, 0},
 	{"sleeping", "(s) S" TAIL, SLEEP, 0},
@@ -57,6 +60,8 @@ static const struct {
 	{"record one byte under the buffer", "(p) S" TAIL, SLEEP, READ_BUF - 1},
 	{"record the buffer's length", "(p) S" TAIL, SLEEP, READ_BUF},
 	{"record one byte over the buffer", "(p) S" TAIL, SLEEP, READ_BUF + 1},
+	{"stat readable, no status file", "(u) S" TAIL, SLEEP, 0, NO_STATUS},
+	{"stat readable, no cmdline file", "(v) R" TAIL, RUN, 0, NO_CMDLINE},
 };
 #define NCASES (sizeof(cases) / sizeof(cases[0]))
 #define FIRST_PID 4100
@@ -128,7 +133,9 @@ static int build_tree(void)
 	char dir[128], record[READ_BUF + 64];
 	size_t i, len;
 
-	strcpy(root, "/tmp/proc-count-XXXXXX");
+	static const char root_template[] = "/tmp/proc-count-XXXXXX";
+
+	memcpy(root, root_template, sizeof(root_template));
 	if (mkdtemp(root) == NULL) {
 		perror("mkdtemp");
 		return 1;
@@ -144,7 +151,8 @@ static int build_tree(void)
 			perror(dir);
 			return 1;
 		}
-		if (put(dir, "status", status, sizeof(status) - 1) || put(dir, "cmdline", "p", 2)) {
+		if ((cases[i].side != NO_STATUS && put(dir, "status", status, sizeof(status) - 1))
+				|| (cases[i].side != NO_CMDLINE && put(dir, "cmdline", "p", 2))) {
 			return 1;
 		}
 		if (cases[i].record == NULL) {
@@ -188,6 +196,7 @@ static void remove_tree(void)
 int main(void)
 {
 	unsigned long long want[SKIPPED] = {0}, rows[SKIPPED] = {0}, total = 0;
+	unsigned long long listed[SKIPPED] = {0}, listed_total = 0;
 	const sg_process_count *pc;
 	const sg_process_stats *ps;
 	size_t i, n;
@@ -201,6 +210,10 @@ int main(void)
 		if (cases[i].want != SKIPPED) {
 			++want[cases[i].want];
 			++total;
+			if (cases[i].side == BOTH_FILES) {
+				++listed[cases[i].want];
+				++listed_total;
+			}
 		}
 	}
 	if (sg_init(0) != SG_ERROR_NONE) {
@@ -221,12 +234,13 @@ int main(void)
 				: ps[i].state == SG_PROCESS_STATE_ZOMBIE ? ZOMBIE : UNKNOWN;
 			++rows[k];
 		}
-		if (n != total || memcmp(rows, want, sizeof(want)) != 0) {
+		if (n != listed_total || memcmp(rows, listed, sizeof(listed)) != 0) {
 			printf("FAIL: sg_get_process_stats rows %zu (R %llu S %llu T %llu Z %llu ? %llu), want %llu\n",
-				n, rows[RUN], rows[SLEEP], rows[STOP], rows[ZOMBIE], rows[UNKNOWN], total);
+				n, rows[RUN], rows[SLEEP], rows[STOP], rows[ZOMBIE], rows[UNKNOWN], listed_total);
 			failed = 1;
 		} else {
-			printf("ok sg_get_process_stats: %zu rows\n", n);
+			printf("ok sg_get_process_stats: %zu rows, none for the %llu processes without status or cmdline\n",
+				n, total - listed_total);
 		}
 	}
 
@@ -252,8 +266,8 @@ int main(void)
 			(long long)pc->systime, (long long)t0, (long long)t1);
 		failed = 1;
 	} else {
-		printf("ok sg_get_process_count: %llu processes, same states as the rows\n",
-			(unsigned long long)pc->total);
+		printf("ok sg_get_process_count: %llu processes, the rows plus the %llu without status or cmdline\n",
+			(unsigned long long)pc->total, total - listed_total);
 	}
 	/* A second call starts its tally from zero. */
 	if (pc != NULL) {
