@@ -15,6 +15,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab: `sg_fs_stats()` and `Statgrab::filesystems()` no longer resolve device names without a leading `/` (`tmpfs`, `cgroup`) against the working directory, where a same-named symlink replaced `device_canonical`.
 - Bundled libstatgrab reports an error from `sg_load_stats()` and
   `Statgrab::load()` when `getloadavg()` returns fewer than three samples.
 - Bundled libstatgrab on Linux: `sg_process_stats()` and `Statgrab::processes()` divide `cpu_percent` by the process's age with the hundredths in `/proc/uptime`. Whole seconds overstated it, most for young processes (29.5 instead of 20 for one 2.95 s old), and gave 0.0 for one started within the current second of uptime.
