@@ -1,0 +1,17 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 0be97fe..8b37771 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,2 +8,3 @@
+  *
++ * Local change (2026-12-18): resolve only absolute device paths.
+  * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
+@@ -1048,3 +1049,7 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
+ 
+-		while( ( -1 != lstat(fs_ptr[num_fs].device_canonical, &statbuf) ) && S_ISLNK(statbuf.st_mode) ) {
++		/* Only an absolute device name is a path. Names such as "tmpfs",
++		 * "cgroup" or "host:/export" would otherwise resolve against the
++		 * caller's working directory. */
++		while( fs_ptr[num_fs].device_canonical != NULL && fs_ptr[num_fs].device_canonical[0] == '/'
++		    && ( -1 != lstat(fs_ptr[num_fs].device_canonical, &statbuf) ) && S_ISLNK(statbuf.st_mode) ) {
+ 			char lnktgt[PATH_MAX+1], *p;
