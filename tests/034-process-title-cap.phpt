@@ -102,12 +102,19 @@ if ($size === null) {
     exit(1);
 }
 
-foreach ($cases as $case => $char) {
+/* The first ASCII A already exists. Follow it with same-length B, then
+ * another A with a different tail beyond the truncation boundary. */
+foreach (['ascii-other', 'ascii', 'utf8-2', 'utf8-3', 'utf8-4'] as $case) {
+    $char = $cases[$case];
     $have = count(array_filter($children, fn($c) => $c['case'] === $case));
-    /* Adjacent same-length titles with different text must not share a value. */
     $target = $case === 'ascii-other' ? 1 : CHILDREN_PER_CASE;
     for ($i = $have; $i < $target; $i++) {
-        $child = spawn(build_argv($char, ...$size));
+        $argv = build_argv($char, ...$size);
+        if ($case === 'ascii') {
+            $last = count($argv) - 1;
+            $argv[$last][-1] = 'z';
+        }
+        $child = spawn($argv);
         if ($child === null) {
             echo "FAIL: spawn $case\n";
             exit(1);

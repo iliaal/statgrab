@@ -539,7 +539,7 @@ static zend_string *php_sg_copy_proc_text(const char *text)
 	return text ? zend_string_init(text, strlen(text), 0) : ZSTR_EMPTY_ALLOC();
 }
 
-static zend_string *php_sg_copy_proc_title(const char *title, zend_string **previous)
+static zend_string *php_sg_copy_proc_title(const char *title, zend_string *recent[2])
 {
 	size_t len = 0;
 
@@ -555,19 +555,27 @@ static zend_string *php_sg_copy_proc_title(const char *title, zend_string **prev
 			}
 		}
 	}
-	/* The preceding row owns its string until this result is returned. */
-	if (title && *previous && ZSTR_LEN(*previous) == len
-			&& memcmp(ZSTR_VAL(*previous), title, len) == 0) {
-		return zend_string_copy(*previous);
+	/* Earlier rows own these strings until the result is returned. */
+	for (size_t i = 0; title && i < 2; i++) {
+		zend_string *cached = recent[i];
+		if (cached && ZSTR_LEN(cached) == len
+				&& memcmp(ZSTR_VAL(cached), title, len) == 0) {
+			if (i != 0) {
+				recent[1] = recent[0];
+				recent[0] = cached;
+			}
+			return zend_string_copy(cached);
+		}
 	}
-	*previous = title ? zend_string_init(title, len, 0) : ZSTR_EMPTY_ALLOC();
-	return *previous;
+	recent[1] = recent[0];
+	recent[0] = title ? zend_string_init(title, len, 0) : ZSTR_EMPTY_ALLOC();
+	return recent[0];
 }
 
 /* Keep names, value types and field order in one list. */
 #define PHP_SG_PROCESS_FIELDS(X) \
 	X(process_name, STR, php_sg_copy_proc_text(p->process_name)) \
-	X(proc_title, STR, php_sg_copy_proc_title(p->proctitle, &previous_title)) \
+	X(proc_title, STR, php_sg_copy_proc_title(p->proctitle, recent_titles)) \
 	X(pid, LONG, (zend_long) p->pid) \
 	X(parent_pid, LONG, (zend_long) p->parent) \
 	X(leader_pid, LONG, (zend_long) p->pgid) \
@@ -600,7 +608,7 @@ static void php_sg_build_process_rows(zval *return_value, const sg_process_stats
 	zend_string *keys[] = { PHP_SG_PROCESS_FIELDS(PHP_SG_PROCESS_KEY) };
 #undef PHP_SG_PROCESS_KEY
 
-	zend_string *previous_title = NULL;
+	zend_string *recent_titles[2] = {NULL, NULL};
 	for (zend_long i = 0; i < limit && !PHP_SG_HAS_OOM(); i++) {
 		const sg_process_stats *p = &ps[i];
 		size_t field = 0;

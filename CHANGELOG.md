@@ -23,6 +23,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- `sg_process_stats()` and `Statgrab::processes()` check the
+  two most recently cached capped process titles for reuse within a result. Polling
+  48 local workers with two alternating 1.5 KiB titles used 81,488 instead
+  of 163,904 bytes of incremental peak PHP memory (AMD EPYC 9V74 Linux
+  x86-64, PHP 8.4.28, bundled libstatgrab). Poll time did not clearly change.
 - Bundled libstatgrab on Linux converts network I/O counters while scanning
   ordinary `/proc/net/dev` rows, when counters are unsigned decimal fields
   of up to 18 digits. Longer counters retain the previous number conversion;
