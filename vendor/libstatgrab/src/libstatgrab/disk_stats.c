@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-18): resolve only absolute device paths.
  * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
  * Local change (2026-12-06): fast path for Linux disk counters.
  * 
@@ -1046,7 +1047,11 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 			RETURN_FROM_PREVIOUS_ERROR( "disk", upderr );
 		}
 
-		while( ( -1 != lstat(fs_ptr[num_fs].device_canonical, &statbuf) ) && S_ISLNK(statbuf.st_mode) ) {
+		/* Only an absolute device name is a path. Names such as "tmpfs",
+		 * "cgroup" or "host:/export" would otherwise resolve against the
+		 * caller's working directory. */
+		while( fs_ptr[num_fs].device_canonical != NULL && fs_ptr[num_fs].device_canonical[0] == '/'
+		    && ( -1 != lstat(fs_ptr[num_fs].device_canonical, &statbuf) ) && S_ISLNK(statbuf.st_mode) ) {
 			char lnktgt[PATH_MAX+1], *p;
 			TRACE_LOG_FMT("disk", "\"%s\" is symlink - resolving ...", fs_ptr[num_fs].device_canonical);
 			p = realpath(fs_ptr[num_fs].device_canonical, lnktgt);

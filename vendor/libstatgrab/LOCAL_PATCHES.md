@@ -237,6 +237,23 @@ no `cmdline` file: the list has 14 rows and the count 16.
 
 Local only; not submitted upstream.
 
+### 0020-fs-resolve-absolute-device-paths.patch (2026-12-18)
+
+`src/libstatgrab/disk_stats.c` — `sg_get_fs_stats()` follows a mount's
+device name to its target for `device_canonical` only when the name starts
+with `/`. Names such as `tmpfs`, `cgroup` or `host:/export` used to go to
+`lstat()` as relative paths, so a symlink with that name in the caller's
+working directory replaced `device_canonical` with its target. Absolute
+device names resolve as before.
+
+`tests/c/fs-setmntent.sh` serves `reldev`, `host:/export` and an absolute
+symlink from a fixed mount list, with same-named symlinks in the working
+directory. Before the patch both relative names came back as the symlink
+target after two lookups; after it they stay as written, with no lookup,
+and the absolute one still resolves.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

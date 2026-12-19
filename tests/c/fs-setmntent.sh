@@ -1,5 +1,6 @@
 #!/bin/sh
-# Linux regression tests for mount-table errors and early filesystem filters.
+# Linux regression tests for mount-table errors, early filesystem filters
+# and relative device names.
 # LIBSTATGRAB_DIR names a configured and built
 # libstatgrab tree (default: the in-tree vendor/libstatgrab), built with
 # -fsanitize=address,undefined like the other tests in this directory.
