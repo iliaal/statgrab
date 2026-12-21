@@ -254,6 +254,20 @@ and the absolute one still resolves.
 
 Local only; not submitted upstream.
 
+### 0021-vector-diff-one-match-per-item.patch (2026-12-21)
+
+`src/libstatgrab/vector.c` — `sg_vector_compute_diff()` kept searching the
+last sample after it had matched an item. Each item was compared with every
+unmatched last item, and when two last items had the same name, both were
+subtracted from the first current one and a second current one kept its
+totals. The search now ends at the first match.
+
+`tests/c/diff-shrink.sh` checks repeated, added, lost and reordered names,
+and that a poll of 40 interfaces in the same order makes 40 name comparisons
+(820 before the patch).
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
