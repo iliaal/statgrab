@@ -24,6 +24,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Bundled libstatgrab: with 128 replayed devices in unchanged order, `sg_network_stats_diff()` took 39.8 µs instead of 67.5 µs and `sg_diskio_stats_diff()` 32.4 µs instead of 60.2 µs (median of 7 processes, Linux x86-64, Intel Xeon @ 2.30GHz). Rows that share a name are now each compared with their own previous row.
 - `sg_process_stats()` and `Statgrab::processes()` check the
   two most recently cached capped process titles for reuse within a result. Polling
   48 local workers with two alternating 1.5 KiB titles used 81,488 instead

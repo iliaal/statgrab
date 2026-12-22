@@ -18,6 +18,8 @@
  * 
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * Local change (2026-12-21): match one last item per diff item.
  */
 
 #include "tools.h"
@@ -361,11 +363,9 @@ sg_vector_compute_diff(sg_vector **dest_vector_ptr, const sg_vector *cur_vector,
 					if (last_vector->info.compare_fn(last + j * item_size, diff + i * item_size) == 0) {
 						BIT_SET(matched, j);
 						last_vector->info.compute_diff_fn(last + j * item_size, diff + i * item_size);
+						/* Leave another last item of this name for the next one. */
+						break;
 					}
-				}
-
-				if( j == last_vector->used_count ) {
-					/* We have lost an item since last time - skip */
 				}
 			}
 
