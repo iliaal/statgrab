@@ -705,6 +705,21 @@ static void php_sg_process_stats_impl(zval *return_value, zend_long sort_order, 
 	php_sg_add_process_rows(return_value, ps, limit);
 }
 
+/* Previous login rows own these strings until the result is returned. */
+static zend_string *php_sg_user_text(const char *text, zend_string **previous)
+{
+	if (!text || !*text) {
+		return ZSTR_EMPTY_ALLOC();
+	}
+	size_t len = strlen(text);
+	if (*previous && ZSTR_LEN(*previous) == len
+			&& memcmp(ZSTR_VAL(*previous), text, len) == 0) {
+		return zend_string_copy(*previous);
+	}
+	*previous = zend_string_init(text, len, 0);
+	return *previous;
+}
+
 static void php_sg_users(zval *return_value)
 {
 	size_t entries = 0;
@@ -732,15 +747,17 @@ static void php_sg_users(zval *return_value)
 		zend_string_init(ZEND_STRL("record_id"), 0),
 	};
 
+	zend_string *previous_login = NULL, *previous_host = NULL;
+
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
 		zval row, cell;
 		array_init(&row);
 
-		ZVAL_STRING(&cell, us[i].login_name ? us[i].login_name : "");
+		ZVAL_STR(&cell, php_sg_user_text(us[i].login_name, &previous_login));
 		zend_hash_add_new(Z_ARRVAL(row), keys[0], &cell);
 		ZVAL_STRING(&cell, us[i].device ? us[i].device : "");
 		zend_hash_add_new(Z_ARRVAL(row), keys[1], &cell);
-		ZVAL_STRING(&cell, us[i].hostname ? us[i].hostname : "");
+		ZVAL_STR(&cell, php_sg_user_text(us[i].hostname, &previous_host));
 		zend_hash_add_new(Z_ARRVAL(row), keys[2], &cell);
 		ZVAL_LONG(&cell, (zend_long) us[i].pid);
 		zend_hash_add_new(Z_ARRVAL(row), keys[3], &cell);
