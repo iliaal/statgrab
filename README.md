@@ -220,6 +220,11 @@ JSON-encodable; wait between samples to measure meaningful utilization.
 device/interface name; a duplicate name (multipath/LVM can repeat one)
 falls back to a numeric key instead of overwriting the earlier row.
 
+A device or interface recreated under the same name starts counting from
+zero. On 64-bit Linux with bundled libstatgrab, a diff counter that is lower
+than in the previous sample is returned as its new value. A counter that has
+already passed its old value cannot be told apart, so it is subtracted as usual.
+
 `proc_title` from `sg_process_stats()` / `processes()` holds at most 4096
 bytes of each process's command line. Any local user controls their own
 argv, so the cap keeps a few huge command lines from exhausting

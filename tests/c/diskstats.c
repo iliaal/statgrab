@@ -1,4 +1,4 @@
-/* Check the public Linux disk totals reader against a fixed /proc snapshot. */
+/* Check the public Linux disk totals and diff readers against fixed /proc snapshots. */
 #define _GNU_SOURCE
 #include <stdarg.h>
 #include <stdio.h>
@@ -15,13 +15,17 @@ static char diskstats[] =
 	"259\t1 nvme0n1p1 123456789012 0 4294967296 17 11 0 8589934593 20\n"
 	"253 7 dm-7 11 0 00000000000000000093 5 44 0 00000000000000000217\n"
 	"   7 1 incomplete 11\n";
+/* A new device, then the same name with its counters restarted. */
+static char advanced[] = "8 0 sda 1 0 1000 1 1 0 9000000000 1 0 1 1\n";
+static char restarted[] = "8 0 sda 1 0 999 1 1 0 0 1 0 1 1\n";
+static char *served = diskstats;
 
 FILE *__real_fopen(const char *path, const char *mode);
 
 FILE *__wrap_fopen(const char *path, const char *mode)
 {
 	if (strcmp(path, "/proc/diskstats") == 0) {
-		return fmemopen(diskstats, sizeof(diskstats) - 1, mode);
+		return fmemopen(served, strlen(served), mode);
 	}
 	return __real_fopen(path, mode);
 }
@@ -90,6 +94,18 @@ int main(void)
 		if (fallback_calls[i] != paths[i].calls) {
 			fprintf(stderr, "FAIL: %s: expected %u scanf calls, got %u\n",
 			        paths[i].label, paths[i].calls, fallback_calls[i]);
+			bad = 1;
+		}
+	}
+	static char *const polls[] = {advanced, advanced, restarted};
+	static const unsigned long long reads[] = {1000, 0, 999}, writes[] = {9000000000ULL, 0, 0};
+	for (size_t i = 0; i < sizeof(polls) / sizeof(polls[0]); ++i) {
+		served = polls[i];
+		rows = sg_get_disk_io_stats_diff(&count);
+		if (!rows || count != 1 || rows[0].read_bytes != reads[i] * 512 ||
+		    rows[0].write_bytes != writes[i] * 512) {
+			fprintf(stderr, "FAIL: diff poll %zu: %zu rows, read %llu, write %llu\n", i, count,
+			        rows && count ? rows[0].read_bytes : 0, rows && count ? rows[0].write_bytes : 0);
 			bad = 1;
 		}
 	}

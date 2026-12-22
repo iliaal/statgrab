@@ -15,6 +15,7 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on 64-bit Linux: when a network interface or disk is recreated under the same name, `sg_network_stats_diff()`, `sg_diskio_stats_diff()`, `Statgrab::network(true)` and `Statgrab::disks(true)` return the new value of a counter that dropped, instead of up to 4 GiB of false traffic or a negative number.
 - Bundled libstatgrab: `sg_fs_stats()` and `Statgrab::filesystems()` no longer resolve device names without a leading `/` (`tmpfs`, `cgroup`) against the working directory, where a same-named symlink replaced `device_canonical`.
 - Bundled libstatgrab reports an error from `sg_load_stats()` and
   `Statgrab::load()` when `getloadavg()` returns fewer than three samples.

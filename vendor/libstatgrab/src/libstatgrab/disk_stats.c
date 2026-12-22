@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-22): a lower I/O counter restarted from zero.
  * Local change (2026-12-18): resolve only absolute device paths.
  * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
  * Local change (2026-12-06): fast path for Linux disk counters.
@@ -226,8 +227,9 @@ sg_disk_io_stats_item_copy(const sg_disk_io_stats *s, sg_disk_io_stats *d) {
 static sg_error
 sg_disk_io_stats_item_compute_diff(const sg_disk_io_stats *s, sg_disk_io_stats *d) {
 
-	d->read_bytes -= s->read_bytes;
-	d->write_bytes -= s->write_bytes;
+	/* A lower counter restarted from zero, as when a device is recreated. */
+	d->read_bytes -= d->read_bytes >= s->read_bytes ? s->read_bytes : 0;
+	d->write_bytes -= d->write_bytes >= s->write_bytes ? s->write_bytes : 0;
 	d->systime -= s->systime;
 
 	return SG_ERROR_NONE;
