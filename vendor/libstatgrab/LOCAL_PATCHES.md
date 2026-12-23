@@ -268,6 +268,28 @@ and that a poll of 40 interfaces in the same order makes 40 name comparisons
 
 Local only; not submitted upstream.
 
+### 0022-io-diff-restarted-counters.patch (2026-12-22)
+
+`src/libstatgrab/network_stats.c`, `src/libstatgrab/disk_stats.c` — an
+interface or disk recreated under the same name counts from zero again.
+`transfer_diff()` took a lower network counter for 32-bit wraparound and
+added 2^32, which gave about 4 GiB for a small earlier value and a number
+that PHP shows as negative after a drop of more than 4 GiB. The disk diff
+subtracted without a check. A lower counter now returns its new value.
+
+Linux prints network counters as 64-bit numbers and its common counters are
+at least `long` wide, so a Linux build with a 64-bit `long` no longer
+assumes wraparound. If a driver reports a 32-bit hardware counter that
+wraps, its new value is returned too. A 32-bit Linux build and the other
+platforms that assumed wraparound still add 2^32 when the earlier value was
+below it. Platforms that subtracted network counters without a check now
+return the new value as well.
+
+`tests/c/diff-shrink.sh` lowers network counters around 2^32 and
+`tests/c/diskstats.sh` restarts a disk's counters.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

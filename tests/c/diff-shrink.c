@@ -1,8 +1,8 @@
 /* Linux-only regression driver for libstatgrab's diff vectors: serves a
  * crafted /proc/net/dev through --wrap=fopen so the interface count can
  * shrink from above 32 to below it between two diff polls, then drop to
- * zero and grow back to one. It also serves a repeated name and counts the
- * name comparisons of a poll through --wrap=strcmp. */
+ * zero and grow back to one. It also serves a repeated name, lowers some
+ * counters, and counts the name comparisons of a poll through --wrap=strcmp. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -220,6 +220,20 @@ int main(void)
 		static const unsigned long long want[] = { 55, 4, 1, 3 };
 
 		bad |= check_rows("reordered", before, last, ROWS(before), after, now, want, ROWS(after));
+	}
+	{
+		/* A lower counter restarted, so its new value is the difference.
+		 * Where long has 32 bits, one below 4 GiB may have wrapped instead. */
+		static const char *const names[] = { "if0", "if1", "if2", "if3", "if4", "if5" };
+		static const unsigned long long last[] =
+			{ 1000, 50000, 4294967295ULL, 4294967296ULL, 9000000000ULL, 7 };
+		static const unsigned long long now[] = { 1000, 49999, 5, 5, 1200, 0 };
+		static const unsigned long long restarted[] = { 0, 49999, 5, 5, 1200, 0 };
+		static const unsigned long long wrapped[] =
+			{ 0, 4294967295ULL, 6, 5, 1200, 4294967289ULL };
+
+		bad |= check_rows("lower counter", names, last, ROWS(names), names, now,
+				  sizeof(long) == 4 ? wrapped : restarted, ROWS(names));
 	}
 
 	sg_shutdown();

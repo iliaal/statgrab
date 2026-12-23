@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-22): a lower counter restarted from zero.
  * Local change (2026-12-08): fast path for Linux network counters.
  * 
  * This library is free software; you can redistribute it and/or
@@ -57,19 +58,19 @@ sg_network_io_stats_item_copy(const sg_network_io_stats *s, sg_network_io_stats 
 
 static unsigned long long
 transfer_diff(unsigned long long new, unsigned long long old){
-#if defined(SOL7) || defined(LINUX) || defined(FREEBSD) || defined(DFBSD) || defined(OPENBSD) || defined(WIN32)
-	/* 32-bit quantities, so we must explicitly deal with wraparound. */
-#define MAXVAL 0x100000000LL
-	long long cmp_new = (long long)new, cmp_old = (long long)old;
-	if (cmp_new >= cmp_old) {
+	if (new >= old) {
 		return new - old;
-	} else {
-		return (unsigned long long)(MAXVAL + cmp_new - cmp_old);
 	}
-#else
-	/* 64-bit quantities, so plain subtraction works. */
-	return new - old;
+#if defined(SOL7) || defined(FREEBSD) || defined(DFBSD) || defined(OPENBSD) || defined(WIN32) || \
+    (defined(LINUX) && ULONG_MAX == 0xffffffffUL)
+	/* Possibly 32-bit quantities, so we must explicitly deal with wraparound. */
+#define MAXVAL 0x100000000ULL
+	if (old < MAXVAL) {
+		return MAXVAL + new - old;
+	}
 #endif
+	/* The counter restarted from zero, as when an interface is recreated. */
+	return new;
 }
 
 static sg_error
