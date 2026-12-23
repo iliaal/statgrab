@@ -17,8 +17,11 @@ if test "$int_size" != 8; then
 fi
 # Word splitting is intentional for compiler flags supplied by pkg-config.
 "${CC:-cc}" -shared -fPIC $(pkg-config --cflags libstatgrab) \
-    "$src/tests/fixtures/named-rows.c" "$src/tests/fixtures/user-rows.c" -o "$work/named-rows.so" -ldl
+    "$src/tests/fixtures/named-rows.c" "$src/tests/fixtures/user-rows.c" \
+    "$src/tests/fixtures/process-rows.c" -o "$work/named-rows.so" -ldl
 LD_PRELOAD="$work/named-rows.so${LD_PRELOAD:+:$LD_PRELOAD}" \
     "$php" -n -d "extension=$src/modules/statgrab.so" "$src/tests/fixtures/named-rows.php"
 LD_PRELOAD="$work/named-rows.so${LD_PRELOAD:+:$LD_PRELOAD}" \
     "$php" -n -d "extension=$src/modules/statgrab.so" "$src/tests/fixtures/user-rows.php"
+LD_PRELOAD="$work/named-rows.so${LD_PRELOAD:+:$LD_PRELOAD}" \
+    "$php" -n -d "extension=$src/modules/statgrab.so" "$src/tests/fixtures/process-rows.php"

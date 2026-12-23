@@ -27,11 +27,18 @@ this project adheres to [Semantic Versioning](https://semver.org).
 ### Changed
 
 - Bundled libstatgrab: with 128 replayed devices in unchanged order, `sg_network_stats_diff()` took 39.8 µs instead of 67.5 µs and `sg_diskio_stats_diff()` 32.4 µs instead of 60.2 µs (median of 7 processes, Linux x86-64, Intel Xeon @ 2.30GHz). Rows that share a name are now each compared with their own previous row.
-- `sg_process_stats()` and `Statgrab::processes()` check the
-  two most recently cached capped process titles for reuse within a result. Polling
-  48 local workers with two alternating 1.5 KiB titles used 81,488 instead
-  of 163,904 bytes of incremental peak PHP memory (AMD EPYC 9V74 Linux
-  x86-64, PHP 8.4.28, bundled libstatgrab). Poll time did not clearly change.
+- `sg_process_stats()` and `Statgrab::processes()` reuse matching non-null
+  process titles from the four most recently used cached titles in each
+  result, after the existing UTF-8-aware cap. Polling 48 local workers with
+  four alternating 1.5 KiB titles used 99,952 instead of 178,800 bytes of
+  incremental peak PHP memory (AMD EPYC 9V74 Linux x86-64, PHP 8.4.28,
+  external-link libstatgrab 0.92.2). A deterministic replay of 48 such
+  workers used 74,976 instead of 153,824 bytes. Five distinct titles cycling
+  in order, or all unique titles, showed no memory gain; poll time showed
+  no clear change. Polling 48 bundled libstatgrab workers with two
+  alternating 1.5 KiB titles used 81,488 instead
+  of 163,904 bytes on the same architecture; 48 workers sharing one command
+  line used 82,352 instead of 131,376 bytes on Linux x86-64 (PHP 8.4.28).
 - Bundled libstatgrab on Linux converts network I/O counters while scanning
   ordinary `/proc/net/dev` rows, when counters are unsigned decimal fields
   of up to 18 digits. Longer counters retain the previous number conversion;
@@ -39,7 +46,6 @@ this project adheres to [Semantic Versioning](https://semver.org).
   PHP 8.4.28), a replay of 128 container interfaces through
   `sg_network_stats()` fell from 33.61 to 24.41 µs per poll, with identical
   counters. A live single-interface poll showed no clear change.
-- `sg_process_stats()` and `Statgrab::processes()` share identical consecutive process titles within each result, after the existing UTF-8-aware cap. With 48 workers sharing the same command line, peak PHP allocation went from 131,376 to 82,352 bytes (Linux x86-64, PHP 8.4.28); elapsed time did not reliably change.
 - Bundled libstatgrab on Linux reads the `/proc/PID/stat` fields after the process name without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 689 µs instead of 809 µs and `sg_process_count()` 673 µs instead of 778 µs (median of 21 runs, Linux x86-64, Intel Xeon @ 2.30GHz).
 - Bundled libstatgrab on Linux reads `/proc/PID/status` in one read when it is shorter than 4,095 bytes, and its uid, gid and context-switch values without scanf when they have the kernel's usual form. With 85 processes, `sg_process_stats()` took 997 µs instead of 1,113 µs and `sg_process_count()` 961 µs instead of 1,078 µs (median of 41 runs of 400 calls, Linux x86-64, Intel Xeon @ 2.10GHz).
 - Bundled libstatgrab on Linux counts processes from `/proc/PID/stat` alone. With 86 processes, `sg_process_count()` and `Statgrab::processCount()` took 178 µs instead of 626 µs (median of 21 runs of 1,000 calls, Linux x86-64, Intel Xeon @ 2.30GHz).
@@ -93,8 +99,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
   bastion hosts and distinct terminals used 59,304 instead of 70,080 bytes of
   incremental peak PHP memory (AMD EPYC 9V74 Linux x86-64, PHP 8.4.28,
   external-link build using the bundled libstatgrab 0.92.2 sources as a
-  shared library). The earlier grouped-record workload retains its reduction
-  from 70,368 to 59,640 bytes. Rows are unchanged; no new timing claim.
+  shared library). With grouped login records, incremental peak PHP memory
+  fell from 70,368 to 59,640 bytes. Rows are unchanged.
 - `sg_network_iface_stats()` and `Statgrab::interfaces()` share field names
   across interface rows in each result. A replay of 128 interfaces used
   61,656 instead of 81,976 bytes of incremental peak PHP memory on AMD EPYC
