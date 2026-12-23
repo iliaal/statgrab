@@ -705,19 +705,27 @@ static void php_sg_process_stats_impl(zval *return_value, zend_long sort_order, 
 	php_sg_add_process_rows(return_value, ps, limit);
 }
 
-/* Previous login rows own these strings until the result is returned. */
-static zend_string *php_sg_user_text(const char *text, zend_string **previous)
+/* Earlier login rows own these strings until the result is returned. */
+static zend_string *php_sg_user_text(const char *text, zend_string *recent[2])
 {
 	if (!text || !*text) {
 		return ZSTR_EMPTY_ALLOC();
 	}
 	size_t len = strlen(text);
-	if (*previous && ZSTR_LEN(*previous) == len
-			&& memcmp(ZSTR_VAL(*previous), text, len) == 0) {
-		return zend_string_copy(*previous);
+	for (size_t i = 0; i < 2; i++) {
+		zend_string *cached = recent[i];
+		if (cached && ZSTR_LEN(cached) == len
+				&& memcmp(ZSTR_VAL(cached), text, len) == 0) {
+			if (i != 0) {
+				recent[1] = recent[0];
+				recent[0] = cached;
+			}
+			return zend_string_copy(cached);
+		}
 	}
-	*previous = zend_string_init(text, len, 0);
-	return *previous;
+	recent[1] = recent[0];
+	recent[0] = zend_string_init(text, len, 0);
+	return recent[0];
 }
 
 static void php_sg_users(zval *return_value)
@@ -747,17 +755,18 @@ static void php_sg_users(zval *return_value)
 		zend_string_init(ZEND_STRL("record_id"), 0),
 	};
 
-	zend_string *previous_login = NULL, *previous_host = NULL;
+	zend_string *recent_logins[2] = {NULL, NULL};
+	zend_string *recent_hosts[2] = {NULL, NULL};
 
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
 		zval row, cell;
 		array_init(&row);
 
-		ZVAL_STR(&cell, php_sg_user_text(us[i].login_name, &previous_login));
+		ZVAL_STR(&cell, php_sg_user_text(us[i].login_name, recent_logins));
 		zend_hash_add_new(Z_ARRVAL(row), keys[0], &cell);
 		ZVAL_STRING(&cell, us[i].device ? us[i].device : "");
 		zend_hash_add_new(Z_ARRVAL(row), keys[1], &cell);
-		ZVAL_STR(&cell, php_sg_user_text(us[i].hostname, &previous_host));
+		ZVAL_STR(&cell, php_sg_user_text(us[i].hostname, recent_hosts));
 		zend_hash_add_new(Z_ARRVAL(row), keys[2], &cell);
 		ZVAL_LONG(&cell, (zend_long) us[i].pid);
 		zend_hash_add_new(Z_ARRVAL(row), keys[3], &cell);
