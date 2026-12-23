@@ -290,6 +290,24 @@ return the new value as well.
 
 Local only; not submitted upstream.
 
+### 0023-linux-cpu-diff-backward-ticks.patch (2026-12-23)
+
+`src/libstatgrab/cpu_stats.c` — on Linux, the idle and iowait fields of
+`/proc/stat` can be lower than on the last read (the kernel says so in
+`Documentation/filesystems/proc.rst` and above `get_cpu_idle_time_us()`).
+The CPU diff subtracted without a check, so such a field, and `total` when
+idle fell by more than the other fields rose, wrapped to almost 2^64, and
+the percentages of that diff with them. On Linux and Cygwin a user, nice,
+kernel, idle or iowait value that went back now counts as 0 ticks, and the
+diff's `total` is the sum of its user, nice, kernel and idle ticks, the
+fields the collector adds up. The lower value is the start of the next
+diff. Other platforms still subtract without a check.
+
+`tests/c/cpu-counters.sh` lowers each field in turn and checks the diff and
+its percentages.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

@@ -215,6 +215,10 @@ Rapid consecutive CPU diff samples can contain no elapsed CPU ticks. In
 that case CPU percentages are `0.0` rather than NaN, so samples remain
 JSON-encodable; wait between samples to measure meaningful utilization.
 
+Linux can report less idle or I/O wait time than on the last read. With
+bundled libstatgrab, a field that went back counts as 0 ticks in the diff
+and as `0.0` in its percentages.
+
 `sg_diskio_stats()` / `sg_diskio_stats_diff()`, `sg_network_stats()` /
 `sg_network_stats_diff()`, and `sg_network_iface_stats()` key rows by
 device/interface name; a duplicate name (multipath/LVM can repeat one)
