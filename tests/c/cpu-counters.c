@@ -1,5 +1,7 @@
-/* Exercise the public CPU collector with deterministic Linux /proc/stat rows. */
+/* Exercise the public CPU collector, diff and percentages with deterministic
+ * Linux /proc/stat rows. */
 #define _GNU_SOURCE
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +29,78 @@ int CPU_SCANF_WRAPPER(const char *line, const char *format, ...)
 	parsed = vsscanf(line, format, args);
 	va_end(args);
 	return parsed;
+}
+
+typedef struct {
+	unsigned long long user, nice, kernel, idle, iowait;
+} ticks;
+
+/* A percentage of no ticks at all is 0 / 0. */
+static int percent_is(double got, unsigned long long part, unsigned long long total)
+{
+	return total ? isfinite(got) && got == (double)part / (double)total * 100 : isnan(got);
+}
+
+/* Each sample is compared with the one before it. */
+static int check_diffs(void)
+{
+	static const struct {
+		const char *label;
+		ticks now, want;
+	} steps[] = {
+		{"every field rises", {110, 12, 53, 1040, 205}, {10, 2, 3, 40, 5}},
+		{"no field changes", {110, 12, 53, 1040, 205}, {0, 0, 0, 0, 0}},
+		{"iowait drops by one", {120, 12, 60, 1123, 204}, {10, 0, 7, 83, 0}},
+		{"iowait drops below the other ticks", {121, 12, 60, 1123, 4}, {1, 0, 0, 0, 0}},
+		{"idle drops by one", {126, 13, 64, 1122, 14}, {5, 1, 4, 0, 10}},
+		{"idle drops by more than the rest rise", {128, 13, 65, 1022, 15}, {2, 0, 1, 0, 1}},
+		{"idle and iowait drop", {130, 14, 66, 1000, 5}, {2, 1, 1, 0, 0}},
+		{"idle rises again", {131, 14, 66, 1030, 6}, {1, 0, 0, 30, 1}},
+		{"user drops", {130, 15, 68, 1040, 7}, {0, 1, 2, 10, 1}},
+		{"nice drops", {132, 14, 69, 1050, 8}, {2, 0, 1, 10, 1}},
+		{"kernel drops", {133, 15, 68, 1060, 9}, {1, 1, 0, 10, 1}},
+		{"every field drops", {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}},
+	};
+	char text[256];
+	int failed = 0;
+	sample = "cpu 100 10 50 1000 200\nintr 40\nctxt 60\nsoftirq 80\n";
+	if (sg_get_cpu_stats(NULL) == NULL) {
+		fputs("FAIL: diff baseline\n", stderr);
+		return 1;
+	}
+	for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+		const ticks *now = &steps[i].now, *want = &steps[i].want;
+		unsigned long long total = want->user + want->nice + want->kernel + want->idle;
+		size_t count = 0;
+		snprintf(text, sizeof(text), "cpu %llu %llu %llu %llu %llu\nintr %zu\nctxt %zu\nsoftirq %zu\n",
+			now->user, now->nice, now->kernel, now->idle, now->iowait,
+			40 + 2 * (i + 1), 60 + 3 * (i + 1), 80 + 4 * (i + 1));
+		sample = text;
+		const sg_cpu_stats *row = sg_get_cpu_stats_diff(&count);
+		if (!row || count != 1 || row->user != want->user || row->nice != want->nice
+		    || row->kernel != want->kernel || row->idle != want->idle
+		    || row->iowait != want->iowait || row->swap != 0 || row->total != total
+		    || row->interrupts != 2 || row->context_switches != 3 || row->soft_interrupts != 4) {
+			fprintf(stderr, "FAIL: diff, %s: user %lld nice %lld kernel %lld idle %lld iowait %lld total %lld\n",
+				steps[i].label, row ? (long long)row->user : -1, row ? (long long)row->nice : -1,
+				row ? (long long)row->kernel : -1, row ? (long long)row->idle : -1,
+				row ? (long long)row->iowait : -1, row ? (long long)row->total : -1);
+			failed = 1;
+		}
+		const sg_cpu_percents *percent = sg_get_cpu_percents_of(sg_last_diff_cpu_percent, &count);
+		if (!percent || !percent_is(percent->user, want->user, total)
+		    || !percent_is(percent->nice, want->nice, total)
+		    || !percent_is(percent->kernel, want->kernel, total)
+		    || !percent_is(percent->idle, want->idle, total)
+		    || !percent_is(percent->iowait, want->iowait, total)) {
+			fprintf(stderr, "FAIL: percent, %s: user %g nice %g kernel %g idle %g iowait %g\n",
+				steps[i].label, percent ? percent->user : -1, percent ? percent->nice : -1,
+				percent ? percent->kernel : -1, percent ? percent->idle : -1,
+				percent ? percent->iowait : -1);
+			failed = 1;
+		}
+	}
+	return failed;
 }
 
 int main(int argc, char **argv)
@@ -74,9 +148,10 @@ int main(int argc, char **argv)
 			failed = 1;
 		}
 	}
+	failed |= check_diffs();
 	sg_shutdown();
 	if (!failed) {
-		puts("PASS: Linux CPU aggregate and interrupt counters use the expected parser");
+		puts("PASS: Linux CPU counters use the expected parser, and one that drops adds no ticks to a diff");
 	}
 	return failed;
 }

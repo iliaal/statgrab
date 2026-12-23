@@ -5,6 +5,7 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ * Local change (2026-12-23): a Linux tick counter that went back adds no time.
  * Local change (2026-12-14): scan ordinary /proc/stat CPU counters directly.
  * 
  * This library is free software; you can redistribute it and/or
@@ -452,6 +453,17 @@ counter_diff(unsigned long long new, unsigned long long old){
 #endif
 }
 
+static unsigned long long
+tick_diff(unsigned long long new, unsigned long long old){
+#if defined(LINUX) || defined(CYGWIN)
+	/* The kernel can report less idle or iowait time than on the last read. */
+	if( new < old ) {
+		return 0;
+	}
+#endif
+	return new - old;
+}
+
 static sg_error
 sg_get_cpu_stats_diff_int(sg_cpu_stats *tgt, const sg_cpu_stats *now, const sg_cpu_stats *last){
 
@@ -462,13 +474,18 @@ sg_get_cpu_stats_diff_int(sg_cpu_stats *tgt, const sg_cpu_stats *now, const sg_c
 	if( now ) {
 		*tgt = *now;
 		if( last ) {
-			tgt->user -= last->user;
-			tgt->kernel -= last->kernel;
-			tgt->idle -= last->idle;
-			tgt->iowait -= last->iowait;
+			tgt->user = tick_diff( tgt->user, last->user );
+			tgt->kernel = tick_diff( tgt->kernel, last->kernel );
+			tgt->idle = tick_diff( tgt->idle, last->idle );
+			tgt->iowait = tick_diff( tgt->iowait, last->iowait );
 			tgt->swap -= last->swap;
-			tgt->nice -= last->nice;
+			tgt->nice = tick_diff( tgt->nice, last->nice );
+#if defined(LINUX) || defined(CYGWIN)
+			/* The fields sg_get_cpu_stats_int() adds up on these platforms. */
+			tgt->total = tgt->user + tgt->nice + tgt->kernel + tgt->idle;
+#else
 			tgt->total -= last->total;
+#endif
 			tgt->context_switches = counter_diff( tgt->context_switches, last->context_switches );
 			tgt->voluntary_context_switches = counter_diff( tgt->voluntary_context_switches, last->voluntary_context_switches );
 			tgt->involuntary_context_switches = counter_diff( tgt->involuntary_context_switches, last->involuntary_context_switches );
