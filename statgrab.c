@@ -185,20 +185,28 @@ static void php_sg_cpu_stats(zval *return_value, int diff)
 }
 
 /* Multipath/LVM can repeat names; preserve duplicate rows with numeric keys.
- * Use PHP's numeric-string normalization for both lookup and insertion. */
+ * Normalize numeric names once and insert only when the key is absent. */
 static void php_sg_add_named_row(zval *return_value, const char *name, zval *row)
 {
-	if (name && !zend_symtable_str_exists(Z_ARRVAL_P(return_value),
-			name, strlen(name))) {
-		add_assoc_zval(return_value, (char *)name, row);
-	} else if (add_next_index_zval(return_value, row) == FAILURE) {
+	HashTable *rows = Z_ARRVAL_P(return_value);
+	if (name) {
+		size_t len = strlen(name);
+		zend_ulong index;
+		zval *added = ZEND_HANDLE_NUMERIC_STR(name, len, index)
+			? zend_hash_index_add(rows, index, row)
+			: zend_hash_str_add(rows, name, len, row);
+		if (added) {
+			return;
+		}
+	}
+	if (add_next_index_zval(return_value, row) == FAILURE) {
 		/* A numeric name may occupy PHP_INT_MAX, exhausting append keys.
 		 * Start at the row count and find a free non-negative integer key. */
-		zend_ulong key = zend_hash_num_elements(Z_ARRVAL_P(return_value));
-		while (zend_hash_index_exists(Z_ARRVAL_P(return_value), key)) {
+		zend_ulong key = zend_hash_num_elements(rows);
+		while (zend_hash_index_exists(rows, key)) {
 			key++;
 		}
-		zend_hash_index_add_new(Z_ARRVAL_P(return_value), key, row);
+		zend_hash_index_add_new(rows, key, row);
 	}
 }
 

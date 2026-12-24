@@ -26,6 +26,14 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Disk I/O, network I/O and interface result builders insert each non-null
+  device name with a single normalized-key add, then use the existing numeric
+  fallback for duplicate names. With 128 replayed `dm-*` disk rows supplied
+  by libstatgrab, PHP row assembly took 37.24 µs instead of 54.47 µs per poll
+  (15 paired runs, AMD EPYC 9V74 Linux x86-64, PHP 8.4.28, external
+  libstatgrab 0.92.2). Full diskstats parsing and assembly showed no clear
+  time difference; returned keys, row order and values are unchanged.
+
 - Bundled libstatgrab: with 128 replayed devices in unchanged order, `sg_network_stats_diff()` took 39.8 µs instead of 67.5 µs and `sg_diskio_stats_diff()` 32.4 µs instead of 60.2 µs (median of 7 processes, Linux x86-64, Intel Xeon @ 2.30GHz). Rows that share a name are now each compared with their own previous row.
 - `sg_process_stats()` and `Statgrab::processes()` reuse matching non-null
   process titles from the four most recently used cached titles in each

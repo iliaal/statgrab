@@ -14,10 +14,13 @@ $calls = [
 ];
 // Collisions include normalized names, numeric fallback keys, missing/empty
 // names, and an occupied fallback candidate after append-index exhaustion.
-$keys = [0, 1, 2, 3, '02', 4, -1, 5, 11, PHP_INT_MAX, 'sda', 12, 13, '', 14];
+$keys = [0, 1, 2, 3, '02', 4, -1, 5, 11, PHP_INT_MAX, 'sda', 12, 13, '', 14,
+    PHP_INT_MIN, 16, '-9223372036854775809', '9223372036854775808', 19,
+    '+1', '-0', '00', '1 ', ' 1', '0001'];
+$indices = range(0, count($keys) - 1);
 $diskExpected = array_map(
     static fn(int $i): array => ['read' => $i, 'written' => 100 + $i, 'time_frame' => 200 + $i],
-    range(0, 14)
+    $indices
 );
 $networkExpected = array_map(
     static fn(int $i): array => [
@@ -26,14 +29,14 @@ $networkExpected = array_map(
         'transmit_errors' => 500 + $i, 'collisions' => 600 + $i,
         'time_frame' => 700 + $i,
     ],
-    range(0, 14)
+    $indices
 );
 $ifaceExpected = array_map(
     static fn(int $i): array => [
         'speed' => $i, 'factor' => 1000000 + $i, 'duplex' => $i % 3,
         'active' => $i % 2 === 0, 'systime' => 1700 + $i,
     ],
-    range(0, 14)
+    $indices
 );
 $fieldRefcount = static function (string $key): int {
     ob_start();
@@ -49,7 +52,7 @@ $heldDisks = [];
 $heldNetworks = [];
 foreach ($calls as $i => [$call, $field]) {
     $rows = $call();
-    if (!is_array($rows) || array_column($rows, $field) !== range(0, 14)
+    if (!is_array($rows) || array_column($rows, $field) !== $indices
         || array_keys($rows) !== $keys) {
         fwrite(STDERR, "FAIL: named rows, call $i\n" . var_export($rows, true) . "\n");
         exit(1);
