@@ -86,12 +86,15 @@ See CHANGELOG.md for the full list.
     <file name="iface-speed.sh" role="test" />
     <file name="named-rows.sh" role="test" />
     <dir name="fixtures">
+     <file name="embed-dlclose.c" role="test" />
      <file name="fail-meminfo.c" role="test" />
      <file name="iface-speed.c" role="test" />
      <file name="iface-speed.php" role="test" />
      <file name="many-rows.c" role="test" />
      <file name="named-rows.c" role="test" />
      <file name="named-rows.php" role="test" />
+     <file name="process-rows.c" role="test" />
+     <file name="process-rows.php" role="test" />
      <file name="slow-statvfs.c" role="test" />
      <file name="user-rows.c" role="test" />
      <file name="user-rows.php" role="test" />

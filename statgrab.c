@@ -57,6 +57,7 @@ static pthread_rwlock_t php_sg_fs_lock = PTHREAD_RWLOCK_INITIALIZER;
 /* Any local user controls their own argv, which libstatgrab reads in full,
  * so cap each proc_title copied into PHP memory. */
 #define PHP_SG_PROC_TITLE_MAX 4096
+#define PHP_SG_PROC_TITLE_CACHE_SIZE 4
 
 /* Engines with ZEND_HAS_OOM() queue the memory-limit error instead of
  * bailing out of the allocation that crosses memory_limit, then terminate
@@ -539,7 +540,7 @@ static zend_string *php_sg_copy_proc_text(const char *text)
 	return text ? zend_string_init(text, strlen(text), 0) : ZSTR_EMPTY_ALLOC();
 }
 
-static zend_string *php_sg_copy_proc_title(const char *title, zend_string *recent[2])
+static zend_string *php_sg_copy_proc_title(const char *title, zend_string *recent[PHP_SG_PROC_TITLE_CACHE_SIZE])
 {
 	size_t len = 0;
 
@@ -556,18 +557,20 @@ static zend_string *php_sg_copy_proc_title(const char *title, zend_string *recen
 		}
 	}
 	/* Earlier rows own these strings until the result is returned. */
-	for (size_t i = 0; title && i < 2; i++) {
+	for (size_t i = 0; title && i < PHP_SG_PROC_TITLE_CACHE_SIZE; i++) {
 		zend_string *cached = recent[i];
 		if (cached && ZSTR_LEN(cached) == len
 				&& memcmp(ZSTR_VAL(cached), title, len) == 0) {
-			if (i != 0) {
-				recent[1] = recent[0];
-				recent[0] = cached;
+			for (size_t j = i; j > 0; j--) {
+				recent[j] = recent[j - 1];
 			}
+			recent[0] = cached;
 			return zend_string_copy(cached);
 		}
 	}
-	recent[1] = recent[0];
+	for (size_t i = PHP_SG_PROC_TITLE_CACHE_SIZE - 1; i > 0; i--) {
+		recent[i] = recent[i - 1];
+	}
 	recent[0] = title ? zend_string_init(title, len, 0) : ZSTR_EMPTY_ALLOC();
 	return recent[0];
 }
@@ -608,7 +611,7 @@ static void php_sg_build_process_rows(zval *return_value, const sg_process_stats
 	zend_string *keys[] = { PHP_SG_PROCESS_FIELDS(PHP_SG_PROCESS_KEY) };
 #undef PHP_SG_PROCESS_KEY
 
-	zend_string *recent_titles[2] = {NULL, NULL};
+	zend_string *recent_titles[PHP_SG_PROC_TITLE_CACHE_SIZE] = {NULL};
 	for (zend_long i = 0; i < limit && !PHP_SG_HAS_OOM(); i++) {
 		const sg_process_stats *p = &ps[i];
 		size_t field = 0;
