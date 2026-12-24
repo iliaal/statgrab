@@ -12,6 +12,7 @@
  * Local change (2026-12-13): fast path for the Linux /proc/PID/stat fields.
  * Local change (2026-12-15): Linux /proc/PID/status read whole when it fits.
  * Local change (2026-12-16): Linux sg_entire_process_count reads only /proc/PID/stat.
+ * Local change (2026-12-24): Linux process CPU age uses the reported clock tick rate.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -469,7 +470,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 	size_t len;
 	time_t uptime;
 	unsigned uptime_cs = 0;
-	double age_ticks;
+	double age_ticks, uptime_ticks;
 	long tickspersec;
 #elif defined(SOLARIS)
 	struct pids_in_proc_dir_t *pids_in_proc_dir;
@@ -606,6 +607,10 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 	}
 
 	tickspersec = sysconf (_SC_CLK_TCK);
+	/* /proc/uptime is in seconds and hundredths; /proc/PID/stat is in
+	 * USER_HZ ticks. Keep the historical 100 Hz estimate if sysconf fails. */
+	double tick_rate = tickspersec > 0 ? (double)tickspersec : 100.0;
+	uptime_ticks = uptime * tick_rate + uptime_cs * tick_rate / 100.0;
 
 #undef VECTOR_UPDATE_ERROR_CLEANUP
 #define VECTOR_UPDATE_ERROR_CLEANUP fclose(f);
@@ -696,7 +701,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		}
 
 		/* cpu */
-		age_ticks = (uptime * 100.0) + uptime_cs - starttime;
+		age_ticks = uptime_ticks - starttime;
 		proc_stats_ptr[proc_items].cpu_percent = age_ticks > 0.0 ? (100.0 * (utime + stime)) / age_ticks : 0.0;
 		if (tickspersec < 0) {
 			proc_stats_ptr[proc_items].time_spent = 0;

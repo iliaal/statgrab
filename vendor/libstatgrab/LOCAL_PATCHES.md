@@ -394,3 +394,18 @@ tests/c/netdev.sh covers long and overflowing counters, leading zeros,
 unusual names and separators, and rejected incomplete rows.
 
 Local only; not submitted upstream.
+
+### 0024-linux-process-cpu-clock-rate.patch (2026-12-24)
+
+`src/libstatgrab/process_stats.c` — convert the sampled seconds and
+hundredths in `/proc/uptime` to the clock-tick rate reported by
+`sysconf(_SC_CLK_TCK)` before subtracting the process start tick. With
+100 ticks per second the calculation is unchanged; when sysconf fails
+the historical 100 Hz estimate remains. External library builds are
+unchanged.
+
+Reproducer: `tests/c/proc-cpu.sh` supplies fixed proc records and clock
+rates of 100, 250, 1000 and 1024, including the same-tick and future-start
+boundaries and an unavailable clock rate.
+
+Local only; not submitted upstream.
