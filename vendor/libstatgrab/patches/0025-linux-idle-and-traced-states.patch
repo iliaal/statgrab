@@ -1,0 +1,44 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index 194c8fd..03fad33 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -6,6 +6,7 @@
+  * Copyright (C) 2003-2013 Adam Sampson
+  * Copyright (C) 2012-2019 Jens Rehsack
+  *
++ * Local change (2026-12-24): Linux idle kernel threads count as sleeping, traced processes as stopped.
+  * Local change (2026-12-09): Linux process names read from /proc/PID/stat.
+  * Local change (2026-12-10): Linux session IDs read from the same record.
+  * Local change (2026-12-11): Linux cpu_percent counts the hundredths in /proc/uptime.
+@@ -672,6 +673,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 		proc_stats_ptr[proc_items].proc_resident = (proc_stats_ptr[proc_items].proc_resident + 3) * sys_page_size;
+ 		switch (s) {
+ 		case 'S':
++		case 'I': /* idle kernel thread; kernel workers showed S before Linux 4.14 */
+ 			proc_stats_ptr[proc_items].state = SG_PROCESS_STATE_SLEEPING;
+ 			break;
+ 		case 'R':
+@@ -681,6 +683,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 			proc_stats_ptr[proc_items].state = SG_PROCESS_STATE_ZOMBIE;
+ 			break;
+ 		case 'T':
++		case 't': /* stopped by a tracer */
+ 		case 'D':
+ 			proc_stats_ptr[proc_items].state = SG_PROCESS_STATE_STOPPED;
+ 			break;
+@@ -1756,6 +1759,7 @@ sg_get_linux_process_count(sg_process_count *process_count_buf) {
+ 		++process_count_buf->total;
+ 		switch (s) {
+ 		case 'S':
++		case 'I':
+ 			++process_count_buf->sleeping;
+ 			break;
+ 		case 'R':
+@@ -1765,6 +1769,7 @@ sg_get_linux_process_count(sg_process_count *process_count_buf) {
+ 			++process_count_buf->zombie;
+ 			break;
+ 		case 'T':
++		case 't':
+ 		case 'D':
+ 			++process_count_buf->stopped;
+ 			break;
