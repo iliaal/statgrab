@@ -25,3 +25,23 @@ LD_PRELOAD="$work/named-rows.so${LD_PRELOAD:+:$LD_PRELOAD}" \
     "$php" -n -d "extension=$src/modules/statgrab.so" "$src/tests/fixtures/user-rows.php"
 LD_PRELOAD="$work/named-rows.so${LD_PRELOAD:+:$LD_PRELOAD}" \
     "$php" -n -d "extension=$src/modules/statgrab.so" "$src/tests/fixtures/process-rows.php"
+
+# The entire-CPU path owns a libc sample. Detect whether it survives the
+# first Zend allocation without exhausting memory or relying on ASan timing.
+"${CC:-cc}" -shared -fPIC $("${PHP_CONFIG:-php-config}" --includes) \
+    $(pkg-config --cflags libstatgrab) "$src/tests/fixtures/cpu-owned.c" \
+    -o "$work/cpu-owned.so" -ldl
+USE_ZEND_ALLOC=1 LD_PRELOAD="$work/cpu-owned.so${LD_PRELOAD:+:$LD_PRELOAD}" \
+    "$php" -n -d "extension=$src/modules/statgrab.so" \
+    -r '$sg = new Statgrab(); foreach (["sg_cpu_percent_usage", [$sg, "cpu"]] as $call) {
+        if (!is_array($call()) || !is_array($call(Statgrab::CPU_PERCENT_NEW_DIFF))) exit(1);
+        putenv("STATGRAB_CPU_OWNED_EMPTY=1");
+        if (@$call() !== false) exit(1);
+        putenv("STATGRAB_CPU_OWNED_EMPTY");
+    }' >"$work/cpu-owned.log" 2>&1
+if test "$(grep -c '^CPU sample released before PHP allocation$' "$work/cpu-owned.log")" -ne 4 ||
+    grep '^CPU sample retained through PHP allocation$' "$work/cpu-owned.log" >/dev/null; then
+    cat "$work/cpu-owned.log"
+    exit 1
+fi
+echo 'PASS: entire-CPU sample released before PHP allocation'

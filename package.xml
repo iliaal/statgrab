@@ -93,6 +93,7 @@ See CHANGELOG.md for the full list.
      <file name="many-rows.c" role="test" />
      <file name="named-rows.c" role="test" />
      <file name="named-rows.php" role="test" />
+     <file name="cpu-owned.c" role="test" />
      <file name="process-rows.c" role="test" />
      <file name="process-rows.php" role="test" />
      <file name="slow-statvfs.c" role="test" />
