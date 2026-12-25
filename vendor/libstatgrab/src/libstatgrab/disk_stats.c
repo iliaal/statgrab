@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-25): Linux filesystem discovery frees partial allocations on failure.
  * Local change (2026-12-25): free the failed filesystem-filter replacement.
  * Local change (2026-12-22): a lower I/O counter restarted from zero.
  * Local change (2026-12-18): resolve only absolute device paths.

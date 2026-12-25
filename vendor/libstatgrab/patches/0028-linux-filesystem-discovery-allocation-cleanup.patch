@@ -1,8 +1,12 @@
 diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
-index 0022792..787b570 100644
+index 1a0780c..a9fa609 100644
 --- a/src/libstatgrab/disk_stats.c
 +++ b/src/libstatgrab/disk_stats.c
-@@ -482,2 +482,9 @@ init_valid_fs_types(void) {
+@@ -8,2 +8,3 @@
+  *
++ * Local change (2026-12-25): Linux filesystem discovery frees partial allocations on failure.
+  * Local change (2026-12-25): free the failed filesystem-filter replacement.
+@@ -484,2 +485,9 @@ init_valid_fs_types(void) {
  		valid_file_systems = calloc( num_valid_file_systems + 1, sizeof(char *) );
 +		if( NULL == valid_file_systems ) {
 +			int saved_errno = errno;
@@ -12,21 +16,21 @@ index 0022792..787b570 100644
 +			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
 +		}
 
-@@ -500,2 +507,4 @@ init_valid_fs_types(void) {
+@@ -502,2 +510,4 @@ init_valid_fs_types(void) {
  						fclose( fh );
 +						while( i != 0 )
 +							free(valid_file_systems[--i]);
  						free(valid_file_systems);
-@@ -512,2 +521,4 @@ init_valid_fs_types(void) {
+@@ -514,2 +524,4 @@ init_valid_fs_types(void) {
  					fclose( fh );
 +					while( i != 0 )
 +						free(valid_file_systems[--i]);
  					free(valid_file_systems);
-@@ -527,2 +538,3 @@ use_builtin_fs:
+@@ -530,2 +542,3 @@ use_builtin_fs:
  		if( 0 == valid_file_systems ) {
 +			num_valid_file_systems = 0;
  			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
-@@ -532,2 +544,7 @@ use_builtin_fs:
+@@ -535,2 +548,7 @@ use_builtin_fs:
  				WARN_LOG_FMT("disk", "couldn't update index " FMT_SIZE_T " for list of valid file systems", i);
 +				while( i != 0 )
 +					free(valid_file_systems[--i]);

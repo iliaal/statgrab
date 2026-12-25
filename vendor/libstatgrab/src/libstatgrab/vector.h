@@ -1,6 +1,9 @@
 /*
  * libstatgrab
  * https://libstatgrab.org
+ *
+ * Local change (2026-12-25): Parenthesize the requested item count in VECTOR_UPDATE.
+ *
  * Copyright (C) 2003-2004 Peter Saunders
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson

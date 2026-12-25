@@ -6,6 +6,8 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-25): Release PID blocks and live streams on process-list allocation failure.
+ * Local change (2026-12-25): Report Linux proc-directory scan errors instead of partial lists.
  * Local change (2026-12-24): Linux idle kernel threads count as sleeping, traced processes as stopped.
  * Local change (2026-12-09): Linux process names read from /proc/PID/stat.
  * Local change (2026-12-10): Linux session IDs read from the same record.
