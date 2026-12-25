@@ -118,6 +118,20 @@ rows=0` and 18 foreign regex calls; with it, real rows and 0 foreign calls.
 
 Local only; not submitted upstream.
 
+### 0027-linux-filesystem-fallback-count.patch (2026-12-25)
+
+`src/libstatgrab/disk_stats.c` — initialize the size of the Linux
+built-in filesystem array from that array when opening `/proc/filesystems`
+or compiling its regex fails. The first failure formerly used the initial
+zero count; the second used the 15-entry discovery allocation size.
+The ordinary proc-file reader and runtime filter replacement are unchanged.
+
+Reproducer: `tests/c/regex-interpose.sh` serves synthetic proc data,
+forces each fallback separately, checks all 34 sorted built-in names,
+and checks normal discovery across the allocation growth boundaries.
+
+Local only; not submitted upstream.
+
 ### 0008a-meminfo-select-fields-before-scanning.patch (2026-12-09)
 
 `src/libstatgrab/memory_stats.c` and `swap_stats.c` check the field name

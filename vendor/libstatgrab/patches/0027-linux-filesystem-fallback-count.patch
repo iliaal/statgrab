@@ -1,0 +1,12 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 0022792..07cfb21 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -11,2 +11,3 @@
+  * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
++ * Local change (2026-12-25): use the full built-in Linux filesystem list.
+  * Local change (2026-12-06): fast path for Linux disk counters.
+@@ -525,2 +526,3 @@ init_valid_fs_types(void) {
+ use_builtin_fs:
++		num_valid_file_systems = lengthof(int_valid_fs);
+ 		valid_file_systems = calloc( num_valid_file_systems + 1, sizeof(char *) );

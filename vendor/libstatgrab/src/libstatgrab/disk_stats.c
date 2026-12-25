@@ -9,6 +9,7 @@
  * Local change (2026-12-22): a lower I/O counter restarted from zero.
  * Local change (2026-12-18): resolve only absolute device paths.
  * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
+ * Local change (2026-12-25): use the full built-in Linux filesystem list.
  * Local change (2026-12-06): fast path for Linux disk counters.
  * 
  * This library is free software; you can redistribute it and/or
@@ -523,6 +524,7 @@ init_valid_fs_types(void) {
 	}
 	else {
 use_builtin_fs:
+		num_valid_file_systems = lengthof(int_valid_fs);
 		valid_file_systems = calloc( num_valid_file_systems + 1, sizeof(char *) );
 		if( 0 == valid_file_systems ) {
 			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
