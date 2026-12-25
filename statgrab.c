@@ -140,6 +140,16 @@ static void php_sg_cpu_percent(zval *return_value, zend_long source)
 		return;
 	}
 
+	/* The entire-CPU sample owns a libc allocation. Copy its scalar fields
+	 * and release it before any Zend allocation can bail out. Diff samples
+	 * are borrowed from libstatgrab and must not be freed. */
+	sg_cpu_percents snapshot;
+	if (cpu_owned) {
+		snapshot = *cpu;
+		sg_free_stats_buf(cpu);
+		cpu = &snapshot;
+	}
+
 	array_init(return_value);
 	PHP_SG_ADD_DOUBLE(return_value, "user",         php_sg_finite_cpu_percent(cpu[0].user));
 	PHP_SG_ADD_DOUBLE(return_value, "kernel",       php_sg_finite_cpu_percent(cpu[0].kernel));
@@ -148,10 +158,6 @@ static void php_sg_cpu_percent(zval *return_value, zend_long source)
 	PHP_SG_ADD_DOUBLE(return_value, "swap",         php_sg_finite_cpu_percent(cpu[0].swap));
 	PHP_SG_ADD_DOUBLE(return_value, "nice",         php_sg_finite_cpu_percent(cpu[0].nice));
 	PHP_SG_ADD_LONG  (return_value, "previous_run", cpu[0].time_taken);
-
-	if (cpu_owned) {
-		sg_free_stats_buf(cpu);
-	}
 }
 
 static void php_sg_cpu_stats(zval *return_value, int diff)

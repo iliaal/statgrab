@@ -15,6 +15,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- `sg_cpu_percent_usage()` and `Statgrab::cpu()` release their owned entire-CPU
+  sample before allocating the PHP result, so a PHP allocation bailout cannot
+  strand the native sample. Diff samples remain library-owned.
+
 - Bundled libstatgrab on Linux: when the kernel reports less idle or I/O wait time than on the last read, `sg_cpu_diff()` and `Statgrab::cpuDiff()` count 0 ticks instead of a negative number, and the `CPU_PERCENT_NEW_DIFF` and `CPU_PERCENT_LAST_DIFF` percentages no longer reach values such as 1.8e19.
 - Bundled libstatgrab on 64-bit Linux: when a network interface or disk is recreated under the same name, `sg_network_stats_diff()`, `sg_diskio_stats_diff()`, `Statgrab::network(true)` and `Statgrab::disks(true)` return the new value of a counter that dropped, instead of up to 4 GiB of false traffic or a negative number.
 - Bundled libstatgrab: `sg_fs_stats()` and `Statgrab::filesystems()` no longer resolve device names without a leading `/` (`tmpfs`, `cgroup`) against the working directory, where a same-named symlink replaced `device_canonical`.
@@ -30,8 +34,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 - Disk I/O, network I/O and interface result builders insert each non-null
   device name with a single normalized-key add, then use the existing numeric
-  fallback for duplicate names. With 128 replayed `dm-*` disk rows supplied
-  by libstatgrab, PHP row assembly took 37.24 µs instead of 54.47 µs per poll
+  fallback for duplicate names. With 128 replayed `dm-*` disk rows from a
+  deterministic stats supplier, PHP row assembly took 37.24 µs instead of 54.47 µs per poll
   (15 paired runs, AMD EPYC 9V74 Linux x86-64, PHP 8.4.28, external
   libstatgrab 0.92.2). Full diskstats parsing and assembly showed no clear
   time difference; returned keys, row order and values are unchanged.
