@@ -160,6 +160,9 @@ alloc_pids_in_proc_dir(void) {
 		pipd->nitems = 0;
 		pipd->next = NULL;
 	}
+	else {
+		SET_ERROR_WITH_ERRNO("process", SG_ERROR_MALLOC, "process directory PID block");
+	}
 
 	return pipd;
 }
@@ -219,6 +222,7 @@ scan_proc_dir( const char *path_to_proc_dir ) {
 
 	dir_entry = calloc(1, dir_entry_size);
 	if( NULL == dir_entry) {
+		SET_ERROR_WITH_ERRNO("process", SG_ERROR_MALLOC, "process directory entry");
 		free_pids_in_proc_dir(cnt, true);
 		return NULL;
 	}
@@ -247,6 +251,9 @@ scan_proc_dir( const char *path_to_proc_dir ) {
 
 	if( rc != 0 ) {
 		SET_ERROR_WITH_ERRNO_CODE( "process", SG_ERROR_READDIR, rc, path_to_proc_dir );
+		/* An interrupted enumeration is not a complete process snapshot. */
+		free_pids_in_proc_dir(cnt, true);
+		cnt = NULL;
 	}
 
 	free(dir_entry);

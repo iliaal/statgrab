@@ -207,6 +207,22 @@ name with `PR_SET_NAME` and checks its row for each of these cases.
 
 Local only; not submitted upstream.
 
+### 0029-proc-directory-scan-errors.patch (2026-12-25)
+
+`src/libstatgrab/process_stats.c` — the shared proc-directory scanner
+now sets SG_ERROR_MALLOC on failed PID-block and directory-entry
+allocations, and discards a partial PID list on readdir_r failure
+while retaining SG_ERROR_READDIR and its returned errno. Successful
+enumeration and per-PID disappearing-file handling are unchanged.
+
+Reproducer: `tests/c/proc-scan-errors.sh` injects initial and subsequent
+PID-block allocation failures, directory-entry allocation failure,
+opendir failure and read failures before/after entries and across PID
+blocks, exercising borrowed/owned process lists and entire/last counts
+on Linux. It verifies the error, closure and temporary allocations.
+
+Local only; not submitted upstream.
+
 ### 0013-linux-process-session-id.patch (2026-12-10)
 
 `src/libstatgrab/process_stats.c` — read field 6 of `/proc/PID/stat`

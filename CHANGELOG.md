@@ -25,6 +25,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
   be compiled, instead of an empty or truncated list. External builds
   and successful proc-file discovery are unchanged.
 - Bundled libstatgrab on 64-bit Linux: when a network interface or disk is recreated under the same name, `sg_network_stats_diff()`, `sg_diskio_stats_diff()`, `Statgrab::network(true)` and `Statgrab::disks(true)` return the new value of a counter that dropped, instead of up to 4 GiB of false traffic or a negative number.
+- Bundled libstatgrab reports process directory allocation and enumeration
+  errors instead of returning an empty or incomplete process list or count.
+  Linux `sg_process_stats()`, `sg_process_count()`, `Statgrab::processes()`
+  and `Statgrab::processCount()` now return false and report the native error.
 - Bundled libstatgrab: `sg_fs_stats()` and `Statgrab::filesystems()` no longer resolve device names without a leading `/` (`tmpfs`, `cgroup`) against the working directory, where a same-named symlink replaced `device_canonical`.
 - Bundled libstatgrab: `sg_set_valid_filesystems()` and
   `Statgrab::setValidFilesystems()` free the temporary replacement array
