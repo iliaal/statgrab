@@ -504,3 +504,17 @@ rates of 100, 250, 1000 and 1024, including the same-tick and future-start
 boundaries and an unavailable clock rate.
 
 Local only; not submitted upstream.
+
+### 0031-meminfo-read-errors.patch (2026-12-25)
+
+`src/libstatgrab/memory_stats.c` and `swap_stats.c` — on Linux and Cygwin,
+distinguish a stream read error from EOF when reading `/proc/meminfo`.
+Return `SG_ERROR_PARSE` with the read errno preserved across close,
+rather than publishing incomplete memory counters or losing the swap
+read errno. A completed swap scan still stops after both counters.
+
+Reproducer: `tests/c/meminfo.sh` supplies a failing stream before data,
+after partial rows and after all memory counters, checks reentrant and
+thread-local readers, and verifies cleanup, recovery and swap early exit.
+
+Local only; not submitted upstream.

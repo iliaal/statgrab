@@ -1,5 +1,6 @@
 /* Exercise bundled memory/swap reads against the same fixed meminfo rows. */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,13 +21,45 @@ static char meminfo[] =
 static char missing_swap[] = "SwapTotal: 1024 kB\n" OTHER;
 static char *snapshot = meminfo;
 static unsigned other_scans;
+static size_t fault_at, offset;
+static int inject_error, fault_reads, fault_closes;
+
+static ssize_t read_meminfo(void *cookie, char *buffer, size_t size)
+{
+	(void)cookie;
+	if (offset >= fault_at) {
+		++fault_reads;
+		errno = EIO;
+		return -1;
+	}
+	if (size > fault_at - offset)
+		size = fault_at - offset;
+	memcpy(buffer, snapshot + offset, size);
+	offset += size;
+	return (ssize_t)size;
+}
+
+static int close_meminfo(void *cookie)
+{
+	(void)cookie;
+	++fault_closes;
+	/* The error must be saved before closing the stream. */
+	errno = EINVAL;
+	return 0;
+}
 
 FILE *__real_fopen(const char *path, const char *mode);
 
 FILE *__wrap_fopen(const char *path, const char *mode)
 {
-	if (strcmp(path, "/proc/meminfo") == 0)
+	if (strcmp(path, "/proc/meminfo") == 0) {
+		if (inject_error) {
+			cookie_io_functions_t io = { .read = read_meminfo, .close = close_meminfo };
+			offset = 0;
+			return fopencookie(NULL, mode, io);
+		}
 		return fmemopen(snapshot, strlen(snapshot), mode);
+	}
 	return __real_fopen(path, mode);
 }
 
@@ -39,6 +72,83 @@ int MEMINFO_SCANF_WRAPPER(const char *line, const char *format, ...)
 	int parsed = vsscanf(line, format, args);
 	va_end(args);
 	return parsed;
+}
+
+static int check_failure(const char *tag, const void *stats, size_t count)
+{
+	sg_error_details error = {0};
+	sg_get_error_details(&error);
+	if (stats || count != 0 || error.error != SG_ERROR_PARSE
+	    || error.errno_value != EIO || !error.error_arg
+	    || strcmp(error.error_arg, "/proc/meminfo") != 0
+	    || fault_reads != 1 || fault_closes != 1) {
+		fprintf(stderr, "FAIL: %s: expected EIO, no partial sample, one close (count=%zu, error=%d, errno=%d, reads=%d, closes=%d)\n",
+			tag, count, error.error, error.errno_value, fault_reads, fault_closes);
+		return 1;
+	}
+	return 0;
+}
+
+static int check_faults(void)
+{
+	static char complete[] = "MemTotal: 8192 kB\nMemFree: 128 kB\nCached: 512 kB\nSwapTotal: 1024 kB\nSwapFree: 512 kB\n";
+	const size_t limits[] = {0, strlen("MemTotal: 8192 kB\n"),
+		strlen("MemTotal: 8192 kB\nMemFree: 128 kB\nCached: 512 kB\n"),
+		sizeof(complete) - 1};
+	int bad = 0;
+	snapshot = complete;
+	for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); ++i) {
+		for (int reentrant = 0; reentrant <= 1; ++reentrant) {
+			size_t count = 99;
+			fault_at = limits[i];
+			fault_reads = fault_closes = 0;
+			inject_error = 1;
+			sg_mem_stats *memory = reentrant ? sg_get_mem_stats_r(&count) : sg_get_mem_stats(&count);
+			bad |= check_failure("memory", memory, count);
+			if (reentrant && memory)
+				sg_free_mem_stats(memory);
+
+			inject_error = 0;
+			memory = reentrant ? sg_get_mem_stats_r(&count) : sg_get_mem_stats(&count);
+			if (!memory || count != 1 || memory->total != 8192 * 1024ULL ||
+			    memory->free != 640 * 1024ULL || memory->cache != 512 * 1024ULL ||
+			    memory->used != 7552 * 1024ULL) {
+				fputs("FAIL: memory recovery\n", stderr);
+				bad = 1;
+			}
+			if (reentrant && memory)
+				sg_free_mem_stats(memory);
+		}
+	}
+	/* Stop after a valid SwapTotal but before SwapFree, or even earlier. */
+	const size_t swap_limits[] = {0, sizeof(complete) - 1 - strlen("SwapFree: 512 kB\n")};
+	for (size_t i = 0; i < sizeof(swap_limits) / sizeof(swap_limits[0]); ++i) {
+		for (int reentrant = 0; reentrant <= 1; ++reentrant) {
+			size_t count = 99;
+			fault_at = swap_limits[i];
+			fault_reads = fault_closes = 0;
+			inject_error = 1;
+			sg_swap_stats *swap = reentrant ? sg_get_swap_stats_r(&count) : sg_get_swap_stats(&count);
+			bad |= check_failure("swap", swap, count);
+			if (reentrant && swap)
+				sg_free_swap_stats(swap);
+
+			/* A swap poll stops after both counters: no extra read is needed. */
+			fault_at = sizeof(complete) - 1;
+			fault_reads = fault_closes = 0;
+			swap = reentrant ? sg_get_swap_stats_r(&count) : sg_get_swap_stats(&count);
+			if (!swap || count != 1 || swap->total != 1024 * 1024ULL ||
+			    swap->free != 512 * 1024ULL || swap->used != 512 * 1024ULL ||
+			    fault_reads != 0 || fault_closes != 1) {
+				fputs("FAIL: swap recovery/early exit\n", stderr);
+				bad = 1;
+			}
+			if (reentrant && swap)
+				sg_free_swap_stats(swap);
+			inject_error = 0;
+		}
+	}
+	return bad;
 }
 
 int main(int argc, char **argv)
@@ -82,6 +192,7 @@ int main(int argc, char **argv)
 		bad = 1;
 	}
 
+	bad |= check_faults();
 	sg_shutdown();
 	if (!bad)
 		puts("PASS: bundled meminfo readers preserve memory and swap results");

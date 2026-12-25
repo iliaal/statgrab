@@ -240,6 +240,12 @@ again:
 		}
 	}
 
+	if (ferror(f)) {
+		int read_error = errno;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("swap", SG_ERROR_PARSE, read_error, "/proc/meminfo");
+	}
+
 	fclose(f);
 
 	if( matches < 2 ) {

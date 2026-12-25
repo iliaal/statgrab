@@ -235,6 +235,12 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
 			*counter = value;
 	}
 
+	if (ferror(f)) {
+		int read_error = errno;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("mem", SG_ERROR_PARSE, read_error, "/proc/meminfo");
+	}
+
 	mem_stats_buf->free += mem_stats_buf->cache;
 
 	mem_stats_buf->total *= 1024;

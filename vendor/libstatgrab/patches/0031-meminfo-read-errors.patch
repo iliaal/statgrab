@@ -1,0 +1,26 @@
+diff --git a/src/libstatgrab/memory_stats.c b/src/libstatgrab/memory_stats.c
+index 22720a1..b2036fd 100644
+--- a/src/libstatgrab/memory_stats.c
++++ b/src/libstatgrab/memory_stats.c
+@@ -237,2 +237,8 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+
++	if (ferror(f)) {
++		int read_error = errno;
++		fclose(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("mem", SG_ERROR_PARSE, read_error, "/proc/meminfo");
++	}
++
+ 	mem_stats_buf->free += mem_stats_buf->cache;
+diff --git a/src/libstatgrab/swap_stats.c b/src/libstatgrab/swap_stats.c
+index 4c039f1..d2e1c20 100644
+--- a/src/libstatgrab/swap_stats.c
++++ b/src/libstatgrab/swap_stats.c
+@@ -242,2 +242,8 @@ again:
+
++	if (ferror(f)) {
++		int read_error = errno;
++		fclose(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("swap", SG_ERROR_PARSE, read_error, "/proc/meminfo");
++	}
++
+ 	fclose(f);
