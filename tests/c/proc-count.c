@@ -45,8 +45,10 @@ static const struct {
 	{"disk sleep", "(d) D" TAIL, STOP, 0},
 	{"stopped", "(t) T" TAIL, STOP, 0},
 	{"zombie", "(z) Z" TAIL, ZOMBIE, 0},
-	{"idle kernel thread", "(i) I" TAIL, UNKNOWN, 0},
-	{"tracing stop", "(t) t" TAIL, UNKNOWN, 0},
+	/* Two idle rows and one traced, so swapping their states shows. */
+	{"idle kernel thread", "(i) I" TAIL, SLEEP, 0},
+	{"second idle kernel thread", "(j) I" TAIL, SLEEP, 0},
+	{"tracing stop", "(t) t" TAIL, STOP, 0},
 	{"dead", "(x) X" TAIL, UNKNOWN, 0},
 	{"name with ') R 1 2'", "(a) R 1 2) S" TAIL, SLEEP, 0},
 	{"name with a newline", "(a\nb) R" TAIL, RUN, 0},

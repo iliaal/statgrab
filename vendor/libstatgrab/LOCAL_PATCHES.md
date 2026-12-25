@@ -230,10 +230,10 @@ count one higher than the number of rows, in its state's tally and in
 `total`.
 
 Reproducer: `tests/c/proc-count.sh` against an instrumented bundled
-archive. It serves a fake `/proc` of 22 process directories and checks
+archive. It serves a fake `/proc` of 23 process directories and checks
 the tally against `sg_get_process_stats()` and that no status or cmdline
 file is opened. Two of them have a valid stat record and no `status` or
-no `cmdline` file: the list has 14 rows and the count 16.
+no `cmdline` file: the list has 15 rows and the count 17.
 
 Local only; not submitted upstream.
 
@@ -305,6 +305,20 @@ diff. Other platforms still subtract without a check.
 
 `tests/c/cpu-counters.sh` lowers each field in turn and checks the diff and
 its percentages.
+
+Local only; not submitted upstream.
+
+### 0025-linux-idle-and-traced-states.patch (2026-12-24)
+
+`src/libstatgrab/process_stats.c` — Linux reports an idle kernel thread as
+state `I` and a process stopped by a tracer as `t`. The process list and
+the process count knew neither letter and gave both as unknown. Kernel
+worker threads wait in `TASK_IDLE` since Linux 4.14; before that they
+showed as `S` and counted as sleeping. `I` is now sleeping again, and `t`
+is stopped like `T`. The dead (`X`) and parked (`P`) states stay unknown,
+and `D` stays stopped.
+
+`tests/c/proc-count.sh` checks both letters in the list and in the count.
 
 Local only; not submitted upstream.
 
