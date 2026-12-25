@@ -17,6 +17,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 - Bundled libstatgrab on Linux: when the kernel reports less idle or I/O wait time than on the last read, `sg_cpu_diff()` and `Statgrab::cpuDiff()` count 0 ticks instead of a negative number, and the `CPU_PERCENT_NEW_DIFF` and `CPU_PERCENT_LAST_DIFF` percentages no longer reach values such as 1.8e19.
 - Bundled libstatgrab on 64-bit Linux: when a network interface or disk is recreated under the same name, `sg_network_stats_diff()`, `sg_diskio_stats_diff()`, `Statgrab::network(true)` and `Statgrab::disks(true)` return the new value of a counter that dropped, instead of up to 4 GiB of false traffic or a negative number.
+- Bundled libstatgrab reports process directory allocation and enumeration
+  errors instead of returning an empty or incomplete process list or count.
+  Linux `sg_process_stats()`, `sg_process_count()`, `Statgrab::processes()`
+  and `Statgrab::processCount()` now return false and report the native error.
 - Bundled libstatgrab: `sg_fs_stats()` and `Statgrab::filesystems()` no longer resolve device names without a leading `/` (`tmpfs`, `cgroup`) against the working directory, where a same-named symlink replaced `device_canonical`.
 - Bundled libstatgrab reports an error from `sg_load_stats()` and
   `Statgrab::load()` when `getloadavg()` returns fewer than three samples.
