@@ -16,7 +16,7 @@ if test ! -r "$lib/.libs/libstatgrab.a" || test ! -r "$lib/statgrab.h"; then
 fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -I"$lib" "$src/tests/c/proc-cpu.c" -o "$work/proc-cpu" \
-    -Wl,--wrap=fopen "$lib/.libs/libstatgrab.a" -lpthread -lm
+    -Wl,--wrap=fopen,--wrap=sysconf "$lib/.libs/libstatgrab.a" -lpthread -lm
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/proc-cpu"
