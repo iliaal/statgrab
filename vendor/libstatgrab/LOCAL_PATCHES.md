@@ -61,6 +61,21 @@ errno `EACCES`.
 
 Local only; not submitted upstream.
 
+### 0026-free-failed-filesystem-filter-replacement.patch (2026-12-25)
+
+`src/libstatgrab/disk_stats.c` — `sg_set_valid_filesystems()` already
+freed copied names on error but left the replacement pointer array
+allocated. Free that array as well before returning the original
+allocation error; the installed filter is unchanged. This covers the
+runtime setter shared by both PHP APIs. Startup filesystem discovery is
+a separate path and is not changed.
+
+`tests/c/fs-setmntent.sh` injects failures at the array allocation and each
+of three string allocations, verifies the original filter and error, counts
+all temporary allocations, and then installs another filter successfully.
+
+Local only; not submitted upstream.
+
 ### 0007-globals-delete-tls-key-on-last-destroy.patch (2026-11-19)
 
 `src/libstatgrab/globals.c` — the per-thread storage key was created

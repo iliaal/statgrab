@@ -3,7 +3,8 @@
  * sg_get_error() after the call returns NULL. A second fixture confirms that
  * excluded mounts do not even reach device lookup, and a third that device
  * names without a leading '/' are not resolved against the working
- * directory. */
+ * directory. Allocation fault injection also checks filesystem-filter
+ * replacement and recovery. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <mntent.h>
@@ -20,6 +21,128 @@ static int accepted_lookups;
 static int excluded_lookups;
 static int relative_lookups;
 static char abs_device[64];
+
+/* Track only allocations made during the attempted replacement. The
+ * library's existing filter and ordinary mount fixtures are not armed. */
+static int alloc_armed, alloc_step, alloc_fail_at;
+static void *replacement_allocs[4];
+static int replacement_live;
+
+void *__real_calloc(size_t count, size_t size);
+void *__real_realloc(void *ptr, size_t size);
+void __real_free(void *ptr);
+
+static int fail_allocation(void)
+{
+	if (alloc_armed && alloc_step++ == alloc_fail_at) {
+		errno = ENOMEM;
+		return 1;
+	}
+	return 0;
+}
+
+static void *track_replacement(void *ptr)
+{
+	if (alloc_armed && ptr != NULL) {
+		for (size_t i = 0; i < sizeof(replacement_allocs) / sizeof(replacement_allocs[0]); ++i) {
+			if (replacement_allocs[i] == NULL) {
+				replacement_allocs[i] = ptr;
+				++replacement_live;
+				return ptr;
+			}
+		}
+		abort();
+	}
+	return ptr;
+}
+
+void *__wrap_calloc(size_t count, size_t size)
+{
+	return fail_allocation() ? NULL : track_replacement(__real_calloc(count, size));
+}
+
+void *__wrap_realloc(void *ptr, size_t size)
+{
+	/* The setter copies each string into a fresh NULL destination. */
+	if (alloc_armed && ptr != NULL)
+		abort();
+	return fail_allocation() ? NULL : track_replacement(__real_realloc(ptr, size));
+}
+
+void __wrap_free(void *ptr)
+{
+	if (ptr != NULL) {
+		for (size_t i = 0; i < sizeof(replacement_allocs) / sizeof(replacement_allocs[0]); ++i) {
+			if (replacement_allocs[i] == ptr) {
+				replacement_allocs[i] = NULL;
+				--replacement_live;
+				break;
+			}
+		}
+	}
+	__real_free(ptr);
+}
+
+static int check_filter_allocation_failures(void)
+{
+	const char *replacement[] = {"new-z", "new-a", "new-m", NULL};
+	size_t old_count;
+	const char **old = sg_get_valid_filesystems(&old_count);
+	int bad = 0;
+	if (old == NULL || old_count != 1 || strcmp(old[0], "samplefs") != 0)
+		return 1;
+
+	/* Cover the pointer array and every successive string copy, including
+	 * failure after earlier strings have been allocated. */
+	for (int fail = 0; fail < 4; ++fail) {
+		size_t count = 0;
+		sg_error_details det = {0};
+		alloc_step = 0;
+		alloc_fail_at = fail;
+		alloc_armed = 1;
+		sg_error result = sg_set_valid_filesystems(replacement);
+		alloc_armed = 0;
+		sg_error error = sg_get_error();
+		sg_get_error_details(&det);
+		const char **current = sg_get_valid_filesystems(&count);
+		if (result != SG_ERROR_MALLOC || error != SG_ERROR_MALLOC
+				|| det.errno_value != ENOMEM || alloc_step != fail + 1
+				|| replacement_live != 0 || current != old
+				|| count != old_count || strcmp(current[0], "samplefs") != 0) {
+			fprintf(stderr, "FAIL: filter allocation %d: live=%d calls=%d rc=%d errno=%d\n",
+				fail, replacement_live, alloc_step, (int)result, det.errno_value);
+			bad = 1;
+		} else {
+			printf("PASS: filter allocation %d preserved the old filter and freed temporary allocations\n", fail);
+		}
+		/* Clean up an allocation left by a broken implementation so every
+		 * fault position is exercised in the same process. */
+		for (size_t i = 0; i < sizeof(replacement_allocs) / sizeof(replacement_allocs[0]); ++i) {
+			if (replacement_allocs[i] != NULL)
+				__wrap_free(replacement_allocs[i]);
+		}
+		if (current != old)
+			return 1;
+	}
+
+	/* A subsequent normal replacement sorts and installs all entries. */
+	if (sg_set_valid_filesystems(replacement) != SG_ERROR_NONE)
+		return 1;
+	size_t count;
+	const char **current = sg_get_valid_filesystems(&count);
+	if (current == NULL || count != 3 || strcmp(current[0], "new-a")
+			|| strcmp(current[1], "new-m") || strcmp(current[2], "new-z")
+			|| current[3] != NULL) {
+		fprintf(stderr, "FAIL: replacement after allocation failures\n");
+		bad = 1;
+	} else {
+		puts("PASS: replacement after allocation failures");
+	}
+	const char *restore[] = {"samplefs", NULL};
+	if (sg_set_valid_filesystems(restore) != SG_ERROR_NONE)
+		bad = 1;
+	return bad;
+}
 
 int __real_lstat(const char *path, struct stat *st);
 int __wrap_lstat(const char *path, struct stat *st)
@@ -88,6 +211,8 @@ int main(void)
 		fprintf(stderr, "FAIL: cannot set fixture filesystem filter\n");
 		rc = 1;
 	} else {
+		if (check_filter_allocation_failures())
+			rc = 1;
 		fs = sg_get_fs_stats(&entries);
 		if (fs == NULL || entries != 1 || strcmp(fs[0].fs_type, "samplefs") != 0
 				|| strcmp(fs[0].device_canonical, "/fixture/include") != 0

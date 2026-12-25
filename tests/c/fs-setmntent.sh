@@ -26,7 +26,7 @@ if ! printf '%s\n' "$symbols" | grep __asan_report >/dev/null; then
 fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -I"$lib" "$src/tests/c/fs-setmntent.c" -o "$work/fs-setmntent" \
-    -Wl,--wrap=setmntent,--wrap=lstat "$lib/.libs/libstatgrab.a" -lpthread
+    -Wl,--wrap=setmntent,--wrap=lstat,--wrap=calloc,--wrap=realloc,--wrap=free "$lib/.libs/libstatgrab.a" -lpthread
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/fs-setmntent"
