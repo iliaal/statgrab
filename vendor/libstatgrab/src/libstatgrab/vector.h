@@ -149,7 +149,7 @@ struct sg_vector_size_helper {
 			assert(VECTOR_ITEM_COUNT(*(vectorptr)) == ((size_t)(new_count))); \
 			data = (datatype *)(VECTOR_DATA(*(vectorptr))); \
 		} \
-		else if( !new_count ) {\
+		else if( !(new_count) ) {\
 			data = NULL; \
 		} \
 		else {\

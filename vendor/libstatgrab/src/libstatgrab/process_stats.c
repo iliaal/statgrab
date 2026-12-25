@@ -520,7 +520,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 	}
 
 #undef VECTOR_UPDATE_ERROR_CLEANUP
-#define VECTOR_UPDATE_ERROR_CLEANUP
+#define VECTOR_UPDATE_ERROR_CLEANUP free_pids_in_proc_dir(pids_in_proc_dir, true);
 
 	VECTOR_UPDATE(proc_stats_vector_ptr, proc_items + pids_in_proc_dir->nitems, proc_stats_ptr, sg_process_stats);
 
@@ -608,6 +608,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		RETURN_WITH_SET_ERROR("process", SG_ERROR_PARSE, NULL);
 	}
 	fclose(f);
+	f = NULL;
 
 
 	if( NULL == ( pids_in_proc_dir = scan_proc_dir( PROC_LOCATION ) ) ) {
@@ -621,7 +622,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 	uptime_ticks = uptime * tick_rate + uptime_cs * tick_rate / 100.0;
 
 #undef VECTOR_UPDATE_ERROR_CLEANUP
-#define VECTOR_UPDATE_ERROR_CLEANUP fclose(f);
+#define VECTOR_UPDATE_ERROR_CLEANUP \
+	do { if( f != NULL ) fclose(f); free_pids_in_proc_dir(pids_in_proc_dir, true); } while(0);
 
 	VECTOR_UPDATE(proc_stats_vector_ptr, proc_items + pids_in_proc_dir->nitems, proc_stats_ptr, sg_process_stats);
 
@@ -679,6 +681,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 			 * Ah well, move onwards to the next one */
 			++pid_item;
 			fclose(f);
+			f = NULL;
 			continue;
 		}
 		/* +3 because man page says "Resident  Set Size: number of pages the process has in real memory, minus 3 for administrative purposes." */
@@ -723,6 +726,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		}
 
 		fclose(f);
+		f = NULL;
 
 		/* uid / gid */
 		snprintf(filename, MAX_FILE_LENGTH, PROC_LOCATION "/" FMT_PID_T "/status", pids_in_proc_dir->items[pid_item]);
@@ -749,6 +753,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		/* XXX is it sure that "Uid:" is always found before "Gid:"? */
 		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "Uid:") ) == NULL ) {
 			fclose(f);
+			f = NULL;
 			++pid_item;
 			continue;
 		}
@@ -759,6 +764,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 
 		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "Gid:") ) == NULL ) {
 			fclose(f);
+			f = NULL;
 			++pid_item;
 			continue;
 		}
@@ -787,6 +793,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 							    + proc_stats_ptr[proc_items].involuntary_context_switches;
 
 		fclose(f);
+		f = NULL;
 
 		/* proctitle */
 		snprintf(filename, MAX_FILE_LENGTH, PROC_LOCATION "/" FMT_PID_T "/cmdline", pids_in_proc_dir->items[pid_item]);
@@ -807,6 +814,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 					free(proc_stats_ptr[proc_items].proctitle);
 					proc_stats_ptr[proc_items].proctitle = NULL;
 					close(fd);
+					VECTOR_UPDATE_ERROR_CLEANUP
 					RETURN_FROM_PREVIOUS_ERROR( "process", sg_get_error() );
 				}
 				proc_stats_ptr[proc_items].proctitle = read_ptr;
@@ -830,8 +838,9 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		}
 		else {
 			if( -1 == asprintf( &proc_stats_ptr[proc_items].proctitle, "[%s]", proc_stats_ptr[proc_items].process_name ) ) {
-				VECTOR_UPDATE_ERROR_CLEANUP;
-				RETURN_WITH_SET_ERROR_WITH_ERRNO("process", SG_ERROR_ASPRINTF, NULL);
+				SET_ERROR_WITH_ERRNO("process", SG_ERROR_ASPRINTF, NULL);
+				VECTOR_UPDATE_ERROR_CLEANUP
+				RETURN_FROM_PREVIOUS_ERROR("process", sg_get_error());
 			}
 		}
 

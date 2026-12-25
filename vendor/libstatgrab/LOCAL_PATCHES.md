@@ -389,6 +389,27 @@ GHSA-89gf-hjq6-43hf) and a heap overflow when a zero-item diff vector grows
 to one item (444af296, GHSA-p29q-x496-4gjf). `tests/c/diff-shrink.sh` covers
 both.
 
+### 0030-vector-update-count-and-process-cleanup.patch (2026-12-25)
+
+`src/libstatgrab/vector.h` — parenthesize the requested item count in
+VECTOR_UPDATE's zero-count test. A failed resize for compound expressions
+such as num_users + 1 is an allocation error, not a zero-count success.
+
+`src/libstatgrab/process_stats.c` — proc-list allocation failures now
+release any remaining PID blocks and close a live stream only. This also
+covers name/command-line allocation failures and preserves the errno from
+a failed empty-title format. Solaris's process-list cleanup frees its
+remaining PID blocks; other platform collectors retain their existing
+error cleanup.
+
+Reproducers: `tests/c/vector-collector-alloc.sh` fails vector growth in
+Linux filesystem, disk I/O, network I/O, utmpx and utmp collectors, with
+empty and 17-row controls. `tests/c/proc-collector-alloc.sh` exercises
+initial/row/next-block vector resize, name, command line and fallback-title
+allocation failures in the borrowed and owned process-list APIs.
+
+Local only; not submitted upstream.
+
 ### 0015-linux-proc-stat-field-scan.patch (2026-12-13)
 
 `src/libstatgrab/process_stats.c` reads the fields after the name in

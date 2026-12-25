@@ -180,6 +180,8 @@ jobs:
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-name.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-cpu.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-stat.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-collector-alloc.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/vector-collector-alloc.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-status.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-count.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/fs-discovery-alloc.sh

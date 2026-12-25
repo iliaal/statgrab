@@ -1,0 +1,60 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index 194c8fd..8e4fc05 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -513,3 +513,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ #undef VECTOR_UPDATE_ERROR_CLEANUP
+-#define VECTOR_UPDATE_ERROR_CLEANUP
++#define VECTOR_UPDATE_ERROR_CLEANUP free_pids_in_proc_dir(pids_in_proc_dir, true);
+
+@@ -601,2 +601,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 	fclose(f);
++	f = NULL;
+
+@@ -610,3 +611,4 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ #undef VECTOR_UPDATE_ERROR_CLEANUP
+-#define VECTOR_UPDATE_ERROR_CLEANUP fclose(f);
++#define VECTOR_UPDATE_ERROR_CLEANUP \
++	do { if( f != NULL ) fclose(f); free_pids_in_proc_dir(pids_in_proc_dir, true); } while(0);
+
+@@ -668,2 +670,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 			fclose(f);
++			f = NULL;
+ 			continue;
+@@ -710,2 +713,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 		fclose(f);
++		f = NULL;
+
+@@ -736,2 +740,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 			fclose(f);
++			f = NULL;
+ 			++pid_item;
+@@ -746,2 +751,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 			fclose(f);
++			f = NULL;
+ 			++pid_item;
+@@ -774,2 +780,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 		fclose(f);
++		f = NULL;
+
+@@ -794,2 +801,3 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 					close(fd);
++					VECTOR_UPDATE_ERROR_CLEANUP
+ 					RETURN_FROM_PREVIOUS_ERROR( "process", sg_get_error() );
+@@ -817,4 +825,5 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+ 			if( -1 == asprintf( &proc_stats_ptr[proc_items].proctitle, "[%s]", proc_stats_ptr[proc_items].process_name ) ) {
+-				VECTOR_UPDATE_ERROR_CLEANUP;
+-				RETURN_WITH_SET_ERROR_WITH_ERRNO("process", SG_ERROR_ASPRINTF, NULL);
++				SET_ERROR_WITH_ERRNO("process", SG_ERROR_ASPRINTF, NULL);
++				VECTOR_UPDATE_ERROR_CLEANUP
++				RETURN_FROM_PREVIOUS_ERROR("process", sg_get_error());
+ 			}
+diff --git a/src/libstatgrab/vector.h b/src/libstatgrab/vector.h
+index 231dd4c..aa54d77 100644
+--- a/src/libstatgrab/vector.h
++++ b/src/libstatgrab/vector.h
+@@ -151,3 +151,3 @@ struct sg_vector_size_helper {
+ 		} \
+-		else if( !new_count ) {\
++		else if( !(new_count) ) {\
+ 			data = NULL; \
