@@ -183,14 +183,34 @@ int __wrap_close(int fd)
 	return __real_close(fd);
 }
 
-int __wrap_asprintf(char **out, const char *format, ...)
+static int fail_title_allocation(char **out)
 {
 	if (armed && fault == EMPTY_TITLE && cmdline_closed && !injected) {
 		++injected;
 		*out = NULL;
 		errno = ENOMEM;
-		return -1;
+		return 1;
 	}
+	return 0;
+}
+
+int __wrap_asprintf(char **out, const char *format, ...)
+{
+	if (fail_title_allocation(out))
+		return -1;
+	va_list args;
+	va_start(args, format);
+	int result = vasprintf(out, format, args);
+	va_end(args);
+	return result;
+}
+
+/* Some libc headers redirect fortified calls to this ABI. */
+int __wrap___asprintf_chk(char **out, int flag, const char *format, ...)
+{
+	if (fail_title_allocation(out))
+		return -1;
+	(void)flag;
 	va_list args;
 	va_start(args, format);
 	int result = vasprintf(out, format, args);
