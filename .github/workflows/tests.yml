@@ -181,6 +181,7 @@ jobs:
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-stat.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-status.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-count.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/fs-discovery-alloc.sh
 
       - name: Build extension against bundled libstatgrab
         env:

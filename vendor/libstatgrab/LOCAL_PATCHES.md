@@ -427,6 +427,21 @@ archive. It checks the row, the scanf fallbacks and which reader ran for
 
 Local only; not submitted upstream.
 
+### 0028-linux-filesystem-discovery-allocation-cleanup.patch (2026-12-25)
+
+`src/libstatgrab/disk_stats.c` — Linux filesystem discovery now checks
+its initial allocation, frees all copied names on failed growth or a
+failed name copy, and clears the count and pointer on failed fallback
+allocation or name copying. The original allocation error is retained.
+Non-Linux discovery paths and runtime filter replacement are unchanged.
+
+Reproducer: `tests/c/fs-discovery-alloc.sh` fails the initial allocation,
+first and later copies, growth, post-growth copy, and built-in fallback
+allocations. It checks the error, stream closure, count, pointer and
+remaining tracked allocations before shutdown, plus ordinary discovery.
+
+Local only; not submitted upstream.
+
 ### 0018-linux-network-counter-conversion.patch (2026-12-16)
 
 Linux network I/O now converts the seven exported counters during the

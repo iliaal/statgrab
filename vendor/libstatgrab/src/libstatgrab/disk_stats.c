@@ -482,6 +482,13 @@ init_valid_fs_types(void) {
 		i = 0;
 		num_valid_file_systems = 15;
 		valid_file_systems = calloc( num_valid_file_systems + 1, sizeof(char *) );
+		if( NULL == valid_file_systems ) {
+			int saved_errno = errno;
+			num_valid_file_systems = 0;
+			fclose(fh);
+			errno = saved_errno;
+			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
+		}
 
 		if( ( rc = regcomp(&re, proc_fs_list_regex, REG_EXTENDED) ) != 0 ) {
 			WARN_LOG_FMT( "disk", "error parsing regex '%s': %d", proc_fs_list_regex, rc );
@@ -500,6 +507,8 @@ init_valid_fs_types(void) {
 					if( NULL == tmp ) {
 						regfree( &re );
 						fclose( fh );
+						while( i != 0 )
+							free(valid_file_systems[--i]);
 						free(valid_file_systems);
 						num_valid_file_systems = 0;
 						valid_file_systems = NULL;
@@ -512,6 +521,8 @@ init_valid_fs_types(void) {
 				if( SG_ERROR_NONE != ( errc = sg_update_string( &valid_file_systems[i], fs_name ) ) ) {
 					regfree( &re );
 					fclose( fh );
+					while( i != 0 )
+						free(valid_file_systems[--i]);
 					free(valid_file_systems);
 					num_valid_file_systems = 0;
 					valid_file_systems = NULL;
@@ -528,11 +539,17 @@ use_builtin_fs:
 		num_valid_file_systems = lengthof(int_valid_fs);
 		valid_file_systems = calloc( num_valid_file_systems + 1, sizeof(char *) );
 		if( 0 == valid_file_systems ) {
+			num_valid_file_systems = 0;
 			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
 		}
 		for( i = 0; i < num_valid_file_systems; ++i ) {
 			if( SG_ERROR_NONE != ( errc = sg_update_string( &valid_file_systems[i], int_valid_fs[i] ) ) ) {
 				WARN_LOG_FMT("disk", "couldn't update index " FMT_SIZE_T " for list of valid file systems", i);
+				while( i != 0 )
+					free(valid_file_systems[--i]);
+				free(valid_file_systems);
+				valid_file_systems = NULL;
+				num_valid_file_systems = 0;
 				RETURN_FROM_PREVIOUS_ERROR( "disk", errc );
 			}
 		}

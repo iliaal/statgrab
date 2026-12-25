@@ -32,6 +32,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
   allocation error are preserved. External library builds are unchanged.
 - Bundled libstatgrab reports an error from `sg_load_stats()` and
   `Statgrab::load()` when `getloadavg()` returns fewer than three samples.
+- Bundled libstatgrab on Linux reports an allocation error instead of
+  continuing after a failed initial filesystem discovery allocation, and
+  frees the partially built filesystem list if growth or copying a name
+  fails. This also clears a partial built-in fallback list; external
+  library builds are unchanged.
 - Bundled libstatgrab on Linux: `sg_process_stats()` and `Statgrab::processes()` divide `cpu_percent` by the process's age with the hundredths in `/proc/uptime`. Whole seconds overstated it, most for young processes (29.5 instead of 20 for one 2.95 s old), and gave 0.0 for one started within the current second of uptime.
 - Bundled libstatgrab on Linux: `sg_process_stats()` and `Statgrab::processes()` calculate `cpu_percent` using the reported clock-tick rate instead of assuming 100 ticks per second. Hosts using 100 ticks per second and external library builds are unchanged.
 - `sg_network_iface_stats()` and `Statgrab::interfaces()` return `speed` 0 instead of 4294967295 for a Linux interface whose driver reports an unknown link speed.

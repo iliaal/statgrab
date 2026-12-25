@@ -1,0 +1,36 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 0022792..787b570 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -482,2 +482,9 @@ init_valid_fs_types(void) {
+ 		valid_file_systems = calloc( num_valid_file_systems + 1, sizeof(char *) );
++		if( NULL == valid_file_systems ) {
++			int saved_errno = errno;
++			num_valid_file_systems = 0;
++			fclose(fh);
++			errno = saved_errno;
++			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
++		}
+
+@@ -500,2 +507,4 @@ init_valid_fs_types(void) {
+ 						fclose( fh );
++						while( i != 0 )
++							free(valid_file_systems[--i]);
+ 						free(valid_file_systems);
+@@ -512,2 +521,4 @@ init_valid_fs_types(void) {
+ 					fclose( fh );
++					while( i != 0 )
++						free(valid_file_systems[--i]);
+ 					free(valid_file_systems);
+@@ -527,2 +538,3 @@ use_builtin_fs:
+ 		if( 0 == valid_file_systems ) {
++			num_valid_file_systems = 0;
+ 			RETURN_WITH_SET_ERROR_WITH_ERRNO("disk", SG_ERROR_MALLOC, "init_valid_fs_types");
+@@ -532,2 +544,7 @@ use_builtin_fs:
+ 				WARN_LOG_FMT("disk", "couldn't update index " FMT_SIZE_T " for list of valid file systems", i);
++				while( i != 0 )
++					free(valid_file_systems[--i]);
++				free(valid_file_systems);
++				valid_file_systems = NULL;
++				num_valid_file_systems = 0;
+ 				RETURN_FROM_PREVIOUS_ERROR( "disk", errc );
