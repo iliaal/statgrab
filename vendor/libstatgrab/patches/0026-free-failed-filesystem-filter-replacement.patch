@@ -1,0 +1,12 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 0022792..5951b35 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,2 +8,3 @@
+  *
++ * Local change (2026-12-25): free the failed filesystem-filter replacement.
+  * Local change (2026-12-22): a lower I/O counter restarted from zero.
+@@ -625,2 +626,3 @@ sg_set_valid_filesystems(const char *valid_fs[]) {
+ 				}
++				free(new_valid_fs);
+ 				RETURN_FROM_PREVIOUS_ERROR( "disk", errc );
