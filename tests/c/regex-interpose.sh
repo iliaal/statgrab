@@ -25,7 +25,19 @@ if ! printf '%s\n' "$symbols" | grep __asan_report >/dev/null; then
 fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -I"$lib" "$src/tests/c/regex-interpose.c" -o "$work/regex-interpose" \
-    "$lib/.libs/libstatgrab.a" -lpthread -ldl
+    -Wl,--wrap=fopen,--wrap=sg_regcomp "$lib/.libs/libstatgrab.a" -lpthread -ldl
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/regex-interpose"
+# Missing proc file and failure of its own regex must both use every
+# built-in filesystem. Confirm ordinary proc discovery, including growth.
+check_discovery() {
+    ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
+    UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
+        "$work/regex-interpose" "$1" "$2"
+}
+check_discovery 1 0
+check_discovery 2 3
+for count in 0 3 15 16 31 32; do
+    check_discovery 3 "$count"
+done
