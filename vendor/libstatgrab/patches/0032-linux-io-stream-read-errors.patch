@@ -1,0 +1,62 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index a9fa609..d3daa01 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-26): reject incomplete Linux diskstats streams on read error.
+@@ -1995,0 +1997,8 @@ sg_get_disk_io_stats_int( sg_vector **disk_io_stats_vector_ptr ) {
++	if (ferror(f)) {
++		int read_error = errno;
++		sg_vector_free(*disk_io_stats_vector_ptr);
++		*disk_io_stats_vector_ptr = NULL;
++		fclose(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("disk", SG_ERROR_PARSE, read_error, "/proc/diskstats");
++	}
++
+diff --git a/src/libstatgrab/network_stats.c b/src/libstatgrab/network_stats.c
+index 592abd8..ea53e1e 100644
+--- a/src/libstatgrab/network_stats.c
++++ b/src/libstatgrab/network_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-26): reject incomplete Linux network streams on read error.
+@@ -647,0 +649,7 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
++		if (ferror(f)) {
++			int read_error = errno;
++			sg_vector_free(*network_io_stats_vector_ptr);
++			*network_io_stats_vector_ptr = NULL;
++			fclose(f);
++			RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
++		}
+@@ -687,0 +696,9 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
++	if (ferror(f)) {
++		int read_error = errno;
++		/* A partial sample cannot be used as the baseline for a later diff. */
++		sg_vector_free(*network_io_stats_vector_ptr);
++		*network_io_stats_vector_ptr = NULL;
++		fclose(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
++	}
++
+@@ -1315,5 +1332,9 @@ skip:
+-	if((fgets(line, sizeof(line), f)) == NULL) {
+-		VECTOR_UPDATE_ERROR_CLEANUP
+-		RETURN_WITH_SET_ERROR("network", SG_ERROR_PARSE, NULL);
+-	}
+-	if((fgets(line, sizeof(line), f)) == NULL) {
++	if (fgets(line, sizeof(line), f) == NULL ||
++	    fgets(line, sizeof(line), f) == NULL) {
++		if (ferror(f)) {
++			int read_error = errno;
++			sg_vector_free(*network_iface_vector_ptr);
++			*network_iface_vector_ptr = NULL;
++			VECTOR_UPDATE_ERROR_CLEANUP
++			RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
++		}
+@@ -1408,0 +1430,7 @@ skip:
++	if (ferror(f)) {
++		int read_error = errno;
++		sg_vector_free(*network_iface_vector_ptr);
++		*network_iface_vector_ptr = NULL;
++		VECTOR_UPDATE_ERROR_CLEANUP
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
++	}

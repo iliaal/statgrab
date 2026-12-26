@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-26): reject incomplete Linux network streams on read error.
  * Local change (2026-12-26): discard incomplete Linux network samples on name allocation failure.
  * Local change (2026-12-22): a lower counter restarted from zero.
  * Local change (2026-12-08): fast path for Linux network counters.
@@ -645,6 +646,13 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
 	/* read the 2 lines.. Its the title, so we dont care :) */
 	if( ( NULL == fgets(line, sizeof(line), f) ) ||
 	    ( NULL == fgets(line, sizeof(line), f) ) ) {
+		if (ferror(f)) {
+			int read_error = errno;
+			sg_vector_free(*network_io_stats_vector_ptr);
+			*network_io_stats_vector_ptr = NULL;
+			fclose(f);
+			RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
+		}
 		fclose(f);
 		RETURN_WITH_SET_ERROR_WITH_ERRNO("network", SG_ERROR_PARSE, "/proc/net/dev");
 	}
@@ -683,6 +691,15 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
 		network_io_ptr[interfaces].systime = time(NULL);
 
 		++interfaces;
+	}
+
+	if (ferror(f)) {
+		int read_error = errno;
+		/* A partial sample cannot be used as the baseline for a later diff. */
+		sg_vector_free(*network_io_stats_vector_ptr);
+		*network_io_stats_vector_ptr = NULL;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
 	}
 
 	fclose(f);
@@ -1312,11 +1329,15 @@ skip:
 #define VECTOR_UPDATE_ERROR_CLEANUP close(sock); fclose(f);
 
 	/* Ignore first 2 lines.. Just headings */
-	if((fgets(line, sizeof(line), f)) == NULL) {
-		VECTOR_UPDATE_ERROR_CLEANUP
-		RETURN_WITH_SET_ERROR("network", SG_ERROR_PARSE, NULL);
-	}
-	if((fgets(line, sizeof(line), f)) == NULL) {
+	if (fgets(line, sizeof(line), f) == NULL ||
+	    fgets(line, sizeof(line), f) == NULL) {
+		if (ferror(f)) {
+			int read_error = errno;
+			sg_vector_free(*network_iface_vector_ptr);
+			*network_iface_vector_ptr = NULL;
+			VECTOR_UPDATE_ERROR_CLEANUP
+			RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
+		}
 		VECTOR_UPDATE_ERROR_CLEANUP
 		RETURN_WITH_SET_ERROR("network", SG_ERROR_PARSE, NULL);
 	}
@@ -1405,6 +1426,13 @@ skip:
 		network_iface_stat[ifaces].systime = now;
 
 		++ifaces;
+	}
+	if (ferror(f)) {
+		int read_error = errno;
+		sg_vector_free(*network_iface_vector_ptr);
+		*network_iface_vector_ptr = NULL;
+		VECTOR_UPDATE_ERROR_CLEANUP
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("network", SG_ERROR_PARSE, read_error, "/proc/net/dev");
 	}
 	close(sock);
 	fclose(f);

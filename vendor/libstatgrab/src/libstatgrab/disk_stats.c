@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-26): reject incomplete Linux diskstats streams on read error.
  * Local change (2026-12-25): Linux filesystem discovery frees partial allocations on failure.
  * Local change (2026-12-25): free the failed filesystem-filter replacement.
  * Local change (2026-12-22): a lower I/O counter restarted from zero.
@@ -1991,6 +1992,14 @@ sg_get_disk_io_stats_int( sg_vector **disk_io_stats_vector_ptr ) {
 #endif
 
 		++num_diskio;
+	}
+
+	if (ferror(f)) {
+		int read_error = errno;
+		sg_vector_free(*disk_io_stats_vector_ptr);
+		*disk_io_stats_vector_ptr = NULL;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("disk", SG_ERROR_PARSE, read_error, "/proc/diskstats");
 	}
 
 #undef VECTOR_UPDATE_ERROR_CLEANUP

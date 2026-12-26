@@ -15,6 +15,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux: network counters, interface information and
+  disk I/O report a read error from `/proc/net/dev` or `/proc/diskstats`
+  instead of returning partial samples. The read errno is preserved, and
+  the next borrowed counter diff returns fresh totals rather than using
+  an incomplete baseline. External library builds are unchanged.
 - Bundled libstatgrab on Linux: `sg_network_stats()`, `sg_network_stats_diff()`,
   `Statgrab::network()` and `Statgrab::network(true)` return false on
   interface-name allocation failure instead of publishing a nameless row
