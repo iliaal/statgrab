@@ -15,6 +15,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux: `sg_network_stats()`, `sg_network_stats_diff()`,
+  `Statgrab::network()` and `Statgrab::network(true)` return false on
+  interface-name allocation failure instead of publishing a nameless row
+  or crashing in a counter comparison. The next diff returns fresh totals
+  rather than comparing with an incomplete sample. External builds are unchanged.
 - `sg_cpu_percent_usage()` and `Statgrab::cpu()` release their owned entire-CPU
   sample before allocating the PHP result, so a PHP allocation bailout cannot
   strand the native sample. Diff samples remain library-owned.

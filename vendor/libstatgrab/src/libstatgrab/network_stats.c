@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-26): discard incomplete Linux network samples on name allocation failure.
  * Local change (2026-12-22): a lower counter restarted from zero.
  * Local change (2026-12-08): fast path for Linux network counters.
  * 
@@ -665,6 +666,13 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
 		}
 
 		network_io_ptr[interfaces].interface_name = sg_get_string_match(line, &line_match[1]);
+		if( network_io_ptr[interfaces].interface_name == NULL ) {
+			/* Do not leave a partial sample (or a NULL name) for a later diff. */
+			sg_vector_free(*network_io_stats_vector_ptr);
+			*network_io_stats_vector_ptr = NULL;
+			fclose(f);
+			RETURN_FROM_PREVIOUS_ERROR("network", sg_get_error());
+		}
 		network_io_ptr[interfaces].rx = counters[2];
 		network_io_ptr[interfaces].tx = counters[5];
 		network_io_ptr[interfaces].ipackets = counters[3];
