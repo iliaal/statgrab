@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-25): Report meminfo read failures and preserve errno across close.
  * Local change (2026-12-09): select meminfo rows before scanning their values.
  * 
  * This library is free software; you can redistribute it and/or
@@ -238,6 +239,12 @@ again:
 			*counter = value * 1024;
 			++matches;
 		}
+	}
+
+	if (ferror(f)) {
+		int read_error = errno;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("swap", SG_ERROR_PARSE, read_error, "/proc/meminfo");
 	}
 
 	fclose(f);

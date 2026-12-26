@@ -1,18 +1,22 @@
 diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
-index 194c8fd..f6a60b0 100644
+index b972f75..3753987 100644
 --- a/src/libstatgrab/process_stats.c
 +++ b/src/libstatgrab/process_stats.c
-@@ -160,2 +160,5 @@ alloc_pids_in_proc_dir(void) {
+@@ -8,2 +8,3 @@
+  *
++ * Local change (2026-12-25): Report Linux proc-directory scan errors instead of partial lists.
+  * Local change (2026-12-24): Linux idle kernel threads count as sleeping, traced processes as stopped.
+@@ -162,2 +163,5 @@ alloc_pids_in_proc_dir(void) {
  	}
 +	else {
 +		SET_ERROR_WITH_ERRNO("process", SG_ERROR_MALLOC, "process directory PID block");
 +	}
 
-@@ -219,2 +222,3 @@ scan_proc_dir( const char *path_to_proc_dir ) {
+@@ -221,2 +225,3 @@ scan_proc_dir( const char *path_to_proc_dir ) {
  	if( NULL == dir_entry) {
 +		SET_ERROR_WITH_ERRNO("process", SG_ERROR_MALLOC, "process directory entry");
  		free_pids_in_proc_dir(cnt, true);
-@@ -247,2 +251,5 @@ scan_proc_dir( const char *path_to_proc_dir ) {
+@@ -249,2 +254,5 @@ scan_proc_dir( const char *path_to_proc_dir ) {
  		SET_ERROR_WITH_ERRNO_CODE( "process", SG_ERROR_READDIR, rc, path_to_proc_dir );
 +		/* An interrupted enumeration is not a complete process snapshot. */
 +		free_pids_in_proc_dir(cnt, true);

@@ -61,21 +61,6 @@ errno `EACCES`.
 
 Local only; not submitted upstream.
 
-### 0026-free-failed-filesystem-filter-replacement.patch (2026-12-25)
-
-`src/libstatgrab/disk_stats.c` — `sg_set_valid_filesystems()` already
-freed copied names on error but left the replacement pointer array
-allocated. Free that array as well before returning the original
-allocation error; the installed filter is unchanged. This covers the
-runtime setter shared by both PHP APIs. Startup filesystem discovery is
-a separate path and is not changed.
-
-`tests/c/fs-setmntent.sh` injects failures at the array allocation and each
-of three string allocations, verifies the original filter and error, counts
-all temporary allocations, and then installs another filter successfully.
-
-Local only; not submitted upstream.
-
 ### 0007-globals-delete-tls-key-on-last-destroy.patch (2026-11-19)
 
 `src/libstatgrab/globals.c` — the per-thread storage key was created
@@ -130,20 +115,6 @@ library already gets musl's regex. `configure.ac` adds
 Reproducer: `tests/c/regex-interpose.sh` links a program that defines its
 own failing regex functions. Without the patch it reports `network
 rows=0` and 18 foreign regex calls; with it, real rows and 0 foreign calls.
-
-Local only; not submitted upstream.
-
-### 0027-linux-filesystem-fallback-count.patch (2026-12-25)
-
-`src/libstatgrab/disk_stats.c` — initialize the size of the Linux
-built-in filesystem array from that array when opening `/proc/filesystems`
-or compiling its regex fails. The first failure formerly used the initial
-zero count; the second used the 15-entry discovery allocation size.
-The ordinary proc-file reader and runtime filter replacement are unchanged.
-
-Reproducer: `tests/c/regex-interpose.sh` serves synthetic proc data,
-forces each fallback separately, checks all 34 sorted built-in names,
-and checks normal discovery across the allocation growth boundaries.
 
 Local only; not submitted upstream.
 
@@ -207,19 +178,12 @@ name with `PR_SET_NAME` and checks its row for each of these cases.
 
 Local only; not submitted upstream.
 
-### 0029-proc-directory-scan-errors.patch (2026-12-25)
+### 0012-check-getloadavg-result.patch (2026-12-10)
 
-`src/libstatgrab/process_stats.c` — the shared proc-directory scanner
-now sets SG_ERROR_MALLOC on failed PID-block and directory-entry
-allocations, and discards a partial PID list on readdir_r failure
-while retaining SG_ERROR_READDIR and its returned errno. Successful
-enumeration and per-PID disappearing-file handling are unchanged.
-
-Reproducer: `tests/c/proc-scan-errors.sh` injects initial and subsequent
-PID-block allocation failures, directory-entry allocation failure,
-opendir failure and read failures before/after entries and across PID
-blocks, exercising borrowed/owned process lists and entire/last counts
-on Linux. It verifies the error, closure and temporary allocations.
+`src/libstatgrab/load_stats.c` — the `getloadavg()` path requires all three
+samples before publishing load averages. An unavailable or incomplete sample
+reports `SG_ERROR_PARSE` with the `getloadavg` error argument. Other platform
+paths are unchanged. The bundled Linux regression is `tests/c/loadavg.sh`.
 
 Local only; not submitted upstream.
 
@@ -248,6 +212,62 @@ Fix: also read the hundredths after the decimal point (a file with none
 still parses) and report 0.0 when the age is not above zero. `start_time`
 still uses whole seconds. `tests/c/proc-cpu.sh` serves `/proc/uptime` and
 the driver's own `/proc/PID/stat` from fixed text through `--wrap=fopen`.
+
+Local only; not submitted upstream.
+
+### 0015-linux-proc-stat-field-scan.patch (2026-12-13)
+
+`src/libstatgrab/process_stats.c` reads the fields after the name in
+Linux `/proc/PID/stat` directly when the record has the kernel's form:
+one space before the state and before each field, a sign only on
+signed fields, and few enough digits that no kept value wraps. Any
+other record still goes through the original scanf format. Values and
+skipped processes are unchanged. `tests/c/proc-stat.sh` checks the row
+and the parser path for each form.
+
+Local only; not submitted upstream.
+
+### 0016-proc-cpu-counter-scan.patch (2026-12-14)
+
+`src/libstatgrab/cpu_stats.c` — on Linux and Cygwin, scan ordinary
+whitespace-delimited decimal counters on the aggregate CPU, interrupt,
+context-switch and soft-interrupt lines in `/proc/stat`. Keep scanf for
+other forms, including the older four-column aggregate, signed syntax and
+20-digit counters. Totals, diffs and percentage calls share the collector.
+
+Reproducer: `tests/c/cpu-counters.sh` against an instrumented bundled
+archive. The fixture checks counters and counts scanf fallbacks for ordinary
+and unusual samples; live PHP polling measures the complete call.
+
+Local only; not submitted upstream.
+
+### 0017-linux-proc-status-read.patch (2026-12-15)
+
+`src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_stats()`
+reads `/proc/PID/status` with one `fread()` when the file is shorter than
+the 4,095-byte read buffer and finds the `Uid:`, `Gid:` and two
+context-switch lines in memory, in the same order as before. It reads
+those values directly when each is one tab and a decimal of up to 9
+digits (IDs) or 19 digits (counts); any other form still goes through
+the original scanf format. A file that fills the buffer, or a read
+error, is read again from the start line by line as before. Values and
+skipped processes are unchanged, except that a read that fails once and
+then succeeds now keeps the process's row.
+
+Reproducer: `tests/c/proc-status.sh` against an instrumented bundled
+archive. It checks the row, the scanf fallbacks and which reader ran for
+29 forms, including files one byte under, at and over the buffer.
+
+Local only; not submitted upstream.
+
+### 0018-linux-network-counter-conversion.patch (2026-12-16)
+
+Linux network I/O now converts the seven exported counters during the
+decimal scan in src/libstatgrab/network_stats.c, rather than converting
+them in a second pass. Up to 18 digits fit the previous signed
+conversion; longer fields and rows that require the regex retain it.
+tests/c/netdev.sh covers long and overflowing counters, leading zeros,
+unusual names and separators, and rejected incomplete rows.
 
 Local only; not submitted upstream.
 
@@ -369,6 +389,21 @@ its percentages.
 
 Local only; not submitted upstream.
 
+### 0024-linux-process-cpu-clock-rate.patch (2026-12-24)
+
+`src/libstatgrab/process_stats.c` — convert the sampled seconds and
+hundredths in `/proc/uptime` to the clock-tick rate reported by
+`sysconf(_SC_CLK_TCK)` before subtracting the process start tick. With
+100 ticks per second the calculation is unchanged; when sysconf fails
+the historical 100 Hz estimate remains. External library builds are
+unchanged.
+
+Reproducer: `tests/c/proc-cpu.sh` supplies fixed proc records and clock
+rates of 100, 250, 1000 and 1024, including the same-tick and future-start
+boundaries and an unavailable clock rate.
+
+Local only; not submitted upstream.
+
 ### 0025-linux-idle-and-traced-states.patch (2026-12-24)
 
 `src/libstatgrab/process_stats.c` — Linux reports an idle kernel thread as
@@ -380,6 +415,101 @@ is stopped like `T`. The dead (`X`) and parked (`P`) states stay unknown,
 and `D` stays stopped.
 
 `tests/c/proc-count.sh` checks both letters in the list and in the count.
+
+Local only; not submitted upstream.
+
+### 0026-free-failed-filesystem-filter-replacement.patch (2026-12-25)
+
+`src/libstatgrab/disk_stats.c` — `sg_set_valid_filesystems()` already
+freed copied names on error but left the replacement pointer array
+allocated. Free that array as well before returning the original
+allocation error; the installed filter is unchanged. This covers the
+runtime setter shared by both PHP APIs. Startup filesystem discovery is
+a separate path and is not changed.
+
+`tests/c/fs-setmntent.sh` injects failures at the array allocation and each
+of three string allocations, verifies the original filter and error, counts
+all temporary allocations, and then installs another filter successfully.
+
+Local only; not submitted upstream.
+
+### 0027-linux-filesystem-fallback-count.patch (2026-12-25)
+
+`src/libstatgrab/disk_stats.c` — initialize the size of the Linux
+built-in filesystem array from that array when opening `/proc/filesystems`
+or compiling its regex fails. The first failure formerly used the initial
+zero count; the second used the 15-entry discovery allocation size.
+The ordinary proc-file reader and runtime filter replacement are unchanged.
+
+Reproducer: `tests/c/regex-interpose.sh` serves synthetic proc data,
+forces each fallback separately, checks all 34 sorted built-in names,
+and checks normal discovery across the allocation growth boundaries.
+
+Local only; not submitted upstream.
+
+### 0028-linux-filesystem-discovery-allocation-cleanup.patch (2026-12-25)
+
+`src/libstatgrab/disk_stats.c` — Linux filesystem discovery now checks
+its initial allocation, frees all copied names on failed growth or a
+failed name copy, and clears the count and pointer on failed fallback
+allocation or name copying. The original allocation error is retained.
+Non-Linux discovery paths and runtime filter replacement are unchanged.
+
+Reproducer: `tests/c/fs-discovery-alloc.sh` fails the initial allocation,
+first and later copies, growth, post-growth copy, and built-in fallback
+allocations. It checks the error, stream closure, count, pointer and
+remaining tracked allocations before shutdown, plus ordinary discovery.
+
+Local only; not submitted upstream.
+
+### 0029-proc-directory-scan-errors.patch (2026-12-25)
+
+`src/libstatgrab/process_stats.c` — the shared proc-directory scanner
+now sets SG_ERROR_MALLOC on failed PID-block and directory-entry
+allocations, and discards a partial PID list on readdir_r failure
+while retaining SG_ERROR_READDIR and its returned errno. Successful
+enumeration and per-PID disappearing-file handling are unchanged.
+
+Reproducer: `tests/c/proc-scan-errors.sh` injects initial and subsequent
+PID-block allocation failures, directory-entry allocation failure,
+opendir failure and read failures before/after entries and across PID
+blocks, exercising borrowed/owned process lists and entire/last counts
+on Linux. It verifies the error, closure and temporary allocations.
+
+Local only; not submitted upstream.
+
+### 0030-vector-update-count-and-process-cleanup.patch (2026-12-25)
+
+`src/libstatgrab/vector.h` — parenthesize the requested item count in
+VECTOR_UPDATE's zero-count test. A failed resize for compound expressions
+such as num_users + 1 is an allocation error, not a zero-count success.
+
+`src/libstatgrab/process_stats.c` — proc-list allocation failures now
+release any remaining PID blocks and close a live stream only. This also
+covers name/command-line allocation failures and preserves the errno from
+a failed empty-title format. Solaris's process-list cleanup frees its
+remaining PID blocks; other platform collectors retain their existing
+error cleanup.
+
+Reproducers: `tests/c/vector-collector-alloc.sh` fails vector growth in
+Linux filesystem, disk I/O, network I/O, utmpx and utmp collectors, with
+empty and 17-row controls. `tests/c/proc-collector-alloc.sh` exercises
+initial/row/next-block vector resize, name, command line and fallback-title
+allocation failures in the borrowed and owned process-list APIs.
+
+Local only; not submitted upstream.
+
+### 0031-meminfo-read-errors.patch (2026-12-25)
+
+`src/libstatgrab/memory_stats.c` and `swap_stats.c` — on Linux and Cygwin,
+distinguish a stream read error from EOF when reading `/proc/meminfo`.
+Return `SG_ERROR_PARSE` with the read errno preserved across close,
+rather than publishing incomplete memory counters or losing the swap
+read errno. A completed swap scan still stops after both counters.
+
+Reproducer: `tests/c/meminfo.sh` supplies a failing stream before data,
+after partial rows and after all memory counters, checks reentrant and
+thread-local readers, and verifies cleanup, recovery and swap early exit.
 
 Local only; not submitted upstream.
 
@@ -404,119 +534,3 @@ a use-after-free after an empty or failed refresh (319fc05b,
 GHSA-89gf-hjq6-43hf) and a heap overflow when a zero-item diff vector grows
 to one item (444af296, GHSA-p29q-x496-4gjf). `tests/c/diff-shrink.sh` covers
 both.
-
-### 0030-vector-update-count-and-process-cleanup.patch (2026-12-25)
-
-`src/libstatgrab/vector.h` — parenthesize the requested item count in
-VECTOR_UPDATE's zero-count test. A failed resize for compound expressions
-such as num_users + 1 is an allocation error, not a zero-count success.
-
-`src/libstatgrab/process_stats.c` — proc-list allocation failures now
-release any remaining PID blocks and close a live stream only. This also
-covers name/command-line allocation failures and preserves the errno from
-a failed empty-title format. Solaris's process-list cleanup frees its
-remaining PID blocks; other platform collectors retain their existing
-error cleanup.
-
-Reproducers: `tests/c/vector-collector-alloc.sh` fails vector growth in
-Linux filesystem, disk I/O, network I/O, utmpx and utmp collectors, with
-empty and 17-row controls. `tests/c/proc-collector-alloc.sh` exercises
-initial/row/next-block vector resize, name, command line and fallback-title
-allocation failures in the borrowed and owned process-list APIs.
-
-Local only; not submitted upstream.
-
-### 0015-linux-proc-stat-field-scan.patch (2026-12-13)
-
-`src/libstatgrab/process_stats.c` reads the fields after the name in
-Linux `/proc/PID/stat` directly when the record has the kernel's form:
-one space before the state and before each field, a sign only on
-signed fields, and few enough digits that no kept value wraps. Any
-other record still goes through the original scanf format. Values and
-skipped processes are unchanged. `tests/c/proc-stat.sh` checks the row
-and the parser path for each form.
-
-Local only; not submitted upstream.
-
-### 0012-check-getloadavg-result.patch (2026-12-10)
-
-`src/libstatgrab/load_stats.c` — the `getloadavg()` path requires all three
-samples before publishing load averages. An unavailable or incomplete sample
-reports `SG_ERROR_PARSE` with the `getloadavg` error argument. Other platform
-paths are unchanged. The bundled Linux regression is `tests/c/loadavg.sh`.
-
-Local only; not submitted upstream.
-
-### 0016-proc-cpu-counter-scan.patch (2026-12-14)
-
-`src/libstatgrab/cpu_stats.c` — on Linux and Cygwin, scan ordinary
-whitespace-delimited decimal counters on the aggregate CPU, interrupt,
-context-switch and soft-interrupt lines in `/proc/stat`. Keep scanf for
-other forms, including the older four-column aggregate, signed syntax and
-20-digit counters. Totals, diffs and percentage calls share the collector.
-
-Reproducer: `tests/c/cpu-counters.sh` against an instrumented bundled
-archive. The fixture checks counters and counts scanf fallbacks for ordinary
-and unusual samples; live PHP polling measures the complete call.
-
-Local only; not submitted upstream.
-
-### 0017-linux-proc-status-read.patch (2026-12-15)
-
-`src/libstatgrab/process_stats.c` — on Linux, `sg_get_process_stats()`
-reads `/proc/PID/status` with one `fread()` when the file is shorter than
-the 4,095-byte read buffer and finds the `Uid:`, `Gid:` and two
-context-switch lines in memory, in the same order as before. It reads
-those values directly when each is one tab and a decimal of up to 9
-digits (IDs) or 19 digits (counts); any other form still goes through
-the original scanf format. A file that fills the buffer, or a read
-error, is read again from the start line by line as before. Values and
-skipped processes are unchanged, except that a read that fails once and
-then succeeds now keeps the process's row.
-
-Reproducer: `tests/c/proc-status.sh` against an instrumented bundled
-archive. It checks the row, the scanf fallbacks and which reader ran for
-29 forms, including files one byte under, at and over the buffer.
-
-Local only; not submitted upstream.
-
-### 0028-linux-filesystem-discovery-allocation-cleanup.patch (2026-12-25)
-
-`src/libstatgrab/disk_stats.c` — Linux filesystem discovery now checks
-its initial allocation, frees all copied names on failed growth or a
-failed name copy, and clears the count and pointer on failed fallback
-allocation or name copying. The original allocation error is retained.
-Non-Linux discovery paths and runtime filter replacement are unchanged.
-
-Reproducer: `tests/c/fs-discovery-alloc.sh` fails the initial allocation,
-first and later copies, growth, post-growth copy, and built-in fallback
-allocations. It checks the error, stream closure, count, pointer and
-remaining tracked allocations before shutdown, plus ordinary discovery.
-
-Local only; not submitted upstream.
-
-### 0018-linux-network-counter-conversion.patch (2026-12-16)
-
-Linux network I/O now converts the seven exported counters during the
-decimal scan in src/libstatgrab/network_stats.c, rather than converting
-them in a second pass. Up to 18 digits fit the previous signed
-conversion; longer fields and rows that require the regex retain it.
-tests/c/netdev.sh covers long and overflowing counters, leading zeros,
-unusual names and separators, and rejected incomplete rows.
-
-Local only; not submitted upstream.
-
-### 0024-linux-process-cpu-clock-rate.patch (2026-12-24)
-
-`src/libstatgrab/process_stats.c` — convert the sampled seconds and
-hundredths in `/proc/uptime` to the clock-tick rate reported by
-`sysconf(_SC_CLK_TCK)` before subtracting the process start tick. With
-100 ticks per second the calculation is unchanged; when sysconf fails
-the historical 100 Hz estimate remains. External library builds are
-unchanged.
-
-Reproducer: `tests/c/proc-cpu.sh` supplies fixed proc records and clock
-rates of 100, 250, 1000 and 1024, including the same-tick and future-start
-boundaries and an unavailable clock rate.
-
-Local only; not submitted upstream.
