@@ -335,6 +335,22 @@ return the new value as well.
 
 Local only; not submitted upstream.
 
+### 0022a-linux-network-name-allocation-errors.patch (2026-12-26)
+
+`src/libstatgrab/network_stats.c` — the Linux counter collector ignored
+`sg_get_string_match()` returning NULL after an interface-name allocation
+failure. It published the nameless row, which a subsequent diff could pass
+to a string comparison. Free the incomplete vector, close the stream and
+return the original libstatgrab error. A failed borrowed collection
+invalidates the cached sample; an owned collection leaves it untouched.
+
+`tests/c/net-name-alloc.sh` injects allocation failures on the direct
+scanner and regex path and across vector growth, checks borrowed, owned
+and diff APIs, then verifies two successful subsequent diff collections.
+External library builds are unchanged.
+
+Local only; not submitted upstream.
+
 ### 0023-linux-cpu-diff-backward-ticks.patch (2026-12-23)
 
 `src/libstatgrab/cpu_stats.c` — on Linux, the idle and iowait fields of

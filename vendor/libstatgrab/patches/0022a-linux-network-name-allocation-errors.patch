@@ -1,0 +1,18 @@
+diff --git a/src/libstatgrab/network_stats.c b/src/libstatgrab/network_stats.c
+index 903ac34..592abd8 100644
+--- a/src/libstatgrab/network_stats.c
++++ b/src/libstatgrab/network_stats.c
+@@ -8,2 +8,3 @@
+  *
++ * Local change (2026-12-26): discard incomplete Linux network samples on name allocation failure.
+  * Local change (2026-12-22): a lower counter restarted from zero.
+@@ -667,2 +668,9 @@ sg_get_network_io_stats_int(sg_vector **network_io_stats_vector_ptr){
+ 		network_io_ptr[interfaces].interface_name = sg_get_string_match(line, &line_match[1]);
++		if( network_io_ptr[interfaces].interface_name == NULL ) {
++			/* Do not leave a partial sample (or a NULL name) for a later diff. */
++			sg_vector_free(*network_io_stats_vector_ptr);
++			*network_io_stats_vector_ptr = NULL;
++			fclose(f);
++			RETURN_FROM_PREVIOUS_ERROR("network", sg_get_error());
++		}
+ 		network_io_ptr[interfaces].rx = counters[2];
