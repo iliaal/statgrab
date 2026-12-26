@@ -513,6 +513,21 @@ thread-local readers, and verifies cleanup, recovery and swap early exit.
 
 Local only; not submitted upstream.
 
+### 0032-linux-io-stream-read-errors.patch (2026-12-26)
+
+`src/libstatgrab/network_stats.c` and `disk_stats.c` — on Linux, reject
+read errors from both `/proc/net/dev` collectors and `/proc/diskstats`
+instead of returning partial samples. Preserve the original read errno
+across stream/socket close, and discard incomplete counter buffers so
+the next borrowed diff starts from fresh totals. Owned failures do not
+invalidate a separate borrowed sample. Ordinary EOF remains unchanged.
+
+Reproducer: `tests/c/io-read-errors.sh` supplies EIO before data, after
+headings and after complete or partial rows; checks borrowed/owned and
+initial/seeded diff APIs, socket/stream closure and recovery.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
