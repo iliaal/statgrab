@@ -16,6 +16,7 @@
  * Local change (2026-12-15): Linux /proc/PID/status read whole when it fits.
  * Local change (2026-12-16): Linux sg_entire_process_count reads only /proc/PID/stat.
  * Local change (2026-12-24): Linux process CPU age uses the reported clock tick rate.
+ * Local change (2026-12-27): Skip process records with observed per-PID stat/status read errors.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -656,6 +657,14 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		rc = 0;
 		/* fread, not fgets: the name may hold a newline. */
 		len = fread(read_buf, 1, sizeof(read_buf) - 1, f);
+		if( ferror(f) ) {
+			/* Like an unreadable cmdline, skip this process rather than
+			 * accepting a parseable prefix of an interrupted record. */
+			++pid_item;
+			fclose(f);
+			f = NULL;
+			continue;
+		}
 		read_buf[len] = '\0';
 		name_ptr = strchr(read_buf, '(');
 		read_ptr = strrchr(read_buf, ')');
@@ -790,6 +799,16 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		}
 		else
 			proc_stats_ptr[proc_items].involuntary_context_switches = 0;
+
+		/* The status reader can rewind and recover from its initial read.
+		 * If the line-by-line retry itself failed, do not publish partial
+		 * IDs or zero context-switch counters as a completed process. */
+		if( ferror(f) ) {
+			++pid_item;
+			fclose(f);
+			f = NULL;
+			continue;
+		}
 
 		proc_stats_ptr[proc_items].context_switches = proc_stats_ptr[proc_items].voluntary_context_switches
 							    + proc_stats_ptr[proc_items].involuntary_context_switches;
@@ -1762,6 +1781,10 @@ sg_get_linux_process_count(sg_process_count *process_count_buf) {
 			len += (size_t)got;
 		}
 		close(fd);
+		if( got < 0 ) {
+			/* Match the process-list stat reader: an I/O error is not EOF. */
+			continue;
+		}
 		read_buf[len] = '\0';
 
 		name_ptr = strchr(read_buf, '(');

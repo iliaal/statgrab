@@ -30,7 +30,7 @@ esac
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -DPROC_COUNT_OPEN="$open_symbol" -DPROC_COUNT_FOPEN="$fopen_symbol" \
     -I"$lib" "$src/tests/c/proc-count.c" -o "$work/proc-count" \
-    -Wl,--wrap=opendir,--wrap="$open_symbol",--wrap="$fopen_symbol" "$lib/.libs/libstatgrab.a" -lpthread
+    -Wl,--wrap=opendir,--wrap=read,--wrap="$open_symbol",--wrap="$fopen_symbol" "$lib/.libs/libstatgrab.a" -lpthread
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/proc-count"

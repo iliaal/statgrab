@@ -65,6 +65,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
   allocation failures also release pending PID blocks and close only live
   streams, preserving the original error. External libraries are unchanged.
 - Bundled libstatgrab on Linux: `sg_process_stats()` and `Statgrab::processes()` keep a process name that holds `)` after its first character (`(sd-pam)` came back as `sd-pam`), and list processes whose names hold a newline or more than seven runs of whitespace instead of skipping them, which `sg_process_count()` now counts too. Reading names from `/proc/PID/stat` also skips a file per process: with 83 processes, `sg_process_stats()` took 830 µs instead of 994 µs and `sg_process_count()` 792 µs instead of 948 µs (median of 21 runs, Linux x86-64, Intel Xeon @ 2.30GHz).
+- Bundled libstatgrab on Linux: process listings and counts skip a process
+  whose `/proc/PID/stat` read fails even when a prefix parses successfully.
+  Full listings also skip a process if its `/proc/PID/status` retry fails
+  rather than returning partial context-switch counters. Clean EOF, successful
+  retries, count-only status independence and external library builds are unchanged.
+
 - Bundled libstatgrab on Linux: `sg_process_count()`, `sg_process_stats()`, `Statgrab::processCount()` and `Statgrab::processes()` report idle kernel threads (state `I`, used by kernel workers since Linux 4.14) as sleeping and processes stopped by a tracer (`t`) as stopped, instead of unknown.
 - Bundled libstatgrab on Linux and Cygwin: memory and swap statistics
   report read errors from `/proc/meminfo` with the original errno.
