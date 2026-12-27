@@ -220,16 +220,31 @@ int WRAP(PROC_COUNT_OPEN)(const char *path, int flags, ...)
 	return fd;
 }
 
-ssize_t __real_read(int, void *, size_t);
-ssize_t __wrap_read(int fd, void *buf, size_t size)
+static int inject_read_error(int fd)
 {
 	if (counting && fd == fault_fd && (raw_fault == STAT_EIO_EMPTY || raw_reads++ > 0)) {
 		++raw_faults;
 		errno = EIO;
-		return -1;
+		return 1;
 	}
-	return __real_read(fd, buf, size);
+	return 0;
 }
+
+ssize_t __real_read(int, void *, size_t);
+ssize_t __wrap_read(int fd, void *buf, size_t size)
+{
+	return inject_read_error(fd) ? -1 : __real_read(fd, buf, size);
+}
+
+/* Fortified glibc can route the bounded-buffer read through __read_chk
+ * rather than read. Preserve its buffer-size argument on successful reads. */
+#ifdef PROC_COUNT_READ_CHK
+ssize_t __real___read_chk(int, void *, size_t, size_t);
+ssize_t __wrap___read_chk(int fd, void *buf, size_t size, size_t buflen)
+{
+	return inject_read_error(fd) ? -1 : __real___read_chk(fd, buf, size, buflen);
+}
+#endif
 
 FILE *REAL(PROC_COUNT_FOPEN)(const char *, const char *);
 FILE *WRAP(PROC_COUNT_FOPEN)(const char *path, const char *mode)

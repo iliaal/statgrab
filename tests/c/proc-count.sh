@@ -27,8 +27,15 @@ case "$open_symbol:$fopen_symbol" in
     open:fopen|open64:fopen64|open:fopen64|open64:fopen) ;;
     *) echo 'FAIL: could not identify the process_stats open and fopen symbols' >&2; exit 1 ;;
 esac
+# Fortified glibc may lower read calls to __read_chk. Wrap that symbol
+# as well when the collector references it; non-glibc builds need no shim.
+set --
+if awk '/:process_stats\.o:/ && $(NF-1) == "U" && $NF == "__read_chk" { found=1 }
+        END { exit !found }' "$work/symbols"; then
+    set -- -DPROC_COUNT_READ_CHK -Wl,--wrap=__read_chk
+fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
-    -DPROC_COUNT_OPEN="$open_symbol" -DPROC_COUNT_FOPEN="$fopen_symbol" \
+    -DPROC_COUNT_OPEN="$open_symbol" -DPROC_COUNT_FOPEN="$fopen_symbol" "$@" \
     -I"$lib" "$src/tests/c/proc-count.c" -o "$work/proc-count" \
     -Wl,--wrap=opendir,--wrap=read,--wrap="$open_symbol",--wrap="$fopen_symbol" "$lib/.libs/libstatgrab.a" -lpthread
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
