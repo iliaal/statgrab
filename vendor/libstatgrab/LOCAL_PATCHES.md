@@ -528,6 +528,20 @@ initial/seeded diff APIs, socket/stream closure and recovery.
 
 Local only; not submitted upstream.
 
+### 0032a-proc-uptime-read-errors.patch (2026-12-27)
+
+`src/libstatgrab/os_info.c` (Linux/Cygwin) and `process_stats.c` (Linux):
+`fscanf` can return a successful conversion count even if reading the
+rest of the number failed. Check the stream error before using that
+count; preserve the original errno across close. Clean EOF and previously
+accepted values are unchanged. Linux count-only does not read uptime.
+
+Reproducer: `tests/c/uptime-read-errors.sh` injects EIO into the uptime
+conversion and exercises borrowed and owned host/process samples,
+normal EOF, completed scans and count-only independence.
+
+Local only; not submitted upstream.
+
 ### 0033-proc-cpu-page-read-errors.patch (2026-12-27)
 
 `src/libstatgrab/cpu_stats.c`, `page_stats.c` and `globals.h` — on Linux/Cygwin,
