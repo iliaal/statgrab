@@ -1,0 +1,9 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index d3daa01..37ed1bf 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-27): keep the complete Linux filesystem name token.
+@@ -479 +480 @@ init_valid_fs_types(void) {
+-		const char *proc_fs_list_regex = "^([[:alnum:]]+)?[[:blank:]]+([[:alnum:]]+)";
++		const char *proc_fs_list_regex = "^([[:alnum:]]+)?[[:blank:]]+([[:alnum:]][^[:space:]]*)";

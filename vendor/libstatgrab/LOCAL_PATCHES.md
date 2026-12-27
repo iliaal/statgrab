@@ -546,6 +546,23 @@ diff reads, errno, stream closure, recovery and early exit.
 
 Local only; not submitted upstream.
 
+### 0034-linux-filesystem-name-tokens.patch (2026-12-27)
+
+`src/libstatgrab/disk_stats.c` — retain the whole non-whitespace filesystem
+name after the existing alphanumeric initial character, rather than
+truncating at punctuation. The exact names are the default mount filter.
+The discovery prefix, separator, leading-character requirement, sort
+order, fallback and allocation behavior are unchanged.
+
+Reproducer: `tests/c/regex-interpose.sh` supplies actual `binfmt_misc`
+and `rpc_pipefs` names alongside hyphen/dot/underscore controls, formerly
+accepted alphanumeric names, malformed lines and synthetic mounts with real
+and truncated types. It checks discovery and filtering in both the C locale
+and German UTF-8 when installed. The regex and allocation fault fixtures
+also match the new expression.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

@@ -15,6 +15,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux keeps complete filesystem names from
+  `/proc/filesystems` in the procedural and object-oriented valid-filesystem
+  lists and mount filters. For example, `binfmt_misc` previously became
+  `binfmt`, so mounts with the real type were excluded. External library
+  builds are unchanged.
 - Bundled libstatgrab on Linux/Cygwin: CPU and paging statistics report
   failed reads of `/proc/stat` and `/proc/vmstat` with their original errno
   instead of returning partial counters or losing the last valid diff

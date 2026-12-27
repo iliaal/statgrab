@@ -93,7 +93,7 @@ int __wrap_fclose(FILE *f)
 
 int __wrap_sg_regcomp(regex_t *re, const char *pattern, int flags)
 {
-	if (fallback == 1 && active && strcmp(pattern, "^([[:alnum:]]+)?[[:blank:]]+([[:alnum:]]+)") == 0) {
+	if (fallback == 1 && active && strcmp(pattern, "^([[:alnum:]]+)?[[:blank:]]+([[:alnum:]][^[:space:]]*)") == 0) {
 		regex_failed++;
 		return REG_ESPACE;
 	}

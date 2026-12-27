@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-27): keep the complete Linux filesystem name token.
  * Local change (2026-12-26): reject incomplete Linux diskstats streams on read error.
  * Local change (2026-12-25): Linux filesystem discovery frees partial allocations on failure.
  * Local change (2026-12-25): free the failed filesystem-filter replacement.
@@ -476,7 +477,7 @@ init_valid_fs_types(void) {
 
 	if( NULL != ( fh = fopen( "/proc/filesystems", "r" ) ) ) {
 		regex_t re;
-		const char *proc_fs_list_regex = "^([[:alnum:]]+)?[[:blank:]]+([[:alnum:]]+)";
+		const char *proc_fs_list_regex = "^([[:alnum:]]+)?[[:blank:]]+([[:alnum:]][^[:space:]]*)";
 		int rc;
 		char line[4096];
 		regmatch_t pmatch[3]; /* to fit for entire match, 1st and 2nd bracket content */

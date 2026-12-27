@@ -25,7 +25,7 @@ if ! printf '%s\n' "$symbols" | grep __asan_report >/dev/null; then
 fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -I"$lib" "$src/tests/c/regex-interpose.c" -o "$work/regex-interpose" \
-    -Wl,--wrap=fopen,--wrap=sg_regcomp "$lib/.libs/libstatgrab.a" -lpthread -ldl
+    -Wl,--wrap=fopen,--wrap=setmntent,--wrap=sg_regcomp "$lib/.libs/libstatgrab.a" -lpthread -ldl
 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1} \
 UBSAN_OPTIONS="${UBSAN_OPTIONS:+$UBSAN_OPTIONS:}halt_on_error=1" \
     "$work/regex-interpose"
@@ -41,3 +41,10 @@ check_discovery 2 3
 for count in 0 3 15 16 31 32; do
     check_discovery 3 "$count"
 done
+# Exact name tokens and real mount filtering under both C and an available
+# German UTF-8 locale. Do not make locale installation a test precondition.
+LC_ALL=C check_discovery 4 0
+locale -a > "$work/locales"
+if grep -Ei '^de_DE\.(utf8|UTF-8)$' "$work/locales" >/dev/null; then
+    LC_ALL=de_DE.UTF-8 check_discovery 4 0
+fi
