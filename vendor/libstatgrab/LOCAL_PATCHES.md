@@ -528,6 +528,24 @@ initial/seeded diff APIs, socket/stream closure and recovery.
 
 Local only; not submitted upstream.
 
+### 0033-proc-cpu-page-read-errors.patch (2026-12-27)
+
+`src/libstatgrab/cpu_stats.c`, `page_stats.c` and `globals.h` — on Linux/Cygwin,
+preserve the original read errno even when a partial line precedes an
+I/O error. CPU and paging collectors publish their scalar sample only
+after successful collection, so failed reads do not replace a valid
+borrowed diff baseline. Newly allocated CPU/page sample or diff vectors
+are discarded when their first collection fails; previously valid vectors
+and other collectors are unchanged. The legacy `/proc/stat` paging fallback rejects
+a missing page row instead of using a stale error. Completed scans
+still stop after the expected rows.
+
+Reproducer: `tests/c/cpu-page-read-errors.sh` injects failed reads before
+and amid CPU, vmstat and legacy page data; checks borrowed, owned and
+diff reads, errno, stream closure, recovery and early exit.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

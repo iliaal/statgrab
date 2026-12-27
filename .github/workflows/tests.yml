@@ -176,6 +176,7 @@ jobs:
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/netdev.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/net-name-alloc.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/io-read-errors.sh
+          LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/cpu-page-read-errors.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/diskstats.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/proc-scan-errors.sh
           LIBSTATGRAB_DIR=/tmp/libstatgrab-asan tests/c/cpu-counters.sh
