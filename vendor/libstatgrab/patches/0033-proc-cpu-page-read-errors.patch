@@ -1,0 +1,123 @@
+diff --git a/src/libstatgrab/cpu_stats.c b/src/libstatgrab/cpu_stats.c
+index 30b296b..c137327 100644
+--- a/src/libstatgrab/cpu_stats.c
++++ b/src/libstatgrab/cpu_stats.c
+@@ -7,0 +8 @@
++ * Local change (2026-12-27): reject incomplete proc CPU reads and preserve valid samples.
+@@ -121,0 +123,3 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
++	/* Do not overwrite the borrowed diff baseline until a scan succeeds. */
++	sg_cpu_stats sample, *result = cpu_stats_buf;
++	cpu_stats_buf = &sample;
+@@ -254 +258,9 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-	while( (matched < 4) && ( fgets(line, sizeof(line), f) != NULL ) ) {
++	while (matched < 4) {
++		char *read_line = fgets(line, sizeof(line), f);
++		if (ferror(f)) {
++			int read_error = errno;
++			fclose(f);
++			RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("cpu", SG_ERROR_PARSE, read_error, "/proc/stat");
++		}
++		if (read_line == NULL)
++			break;
+@@ -423,0 +436,3 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
++#if defined(LINUX) || defined(CYGWIN)
++	*result = sample;
++#endif
+@@ -429,0 +445,3 @@ VECTOR_INIT_INFO_EMPTY_INIT(sg_cpu_stats);
++#if defined(LINUX) || defined(CYGWIN)
++EASY_COMP_ACCESS_IMPL(sg_get_cpu_stats,cpu,cpu,SG_CPU_NOW_IDX,1)
++#else
+@@ -430,0 +449 @@ EASY_COMP_ACCESS(sg_get_cpu_stats,cpu,cpu,SG_CPU_NOW_IDX)
++#endif
+@@ -504,0 +524,3 @@ sg_get_cpu_stats_diff_int(sg_cpu_stats *tgt, const sg_cpu_stats *now, const sg_c
++#if defined(LINUX) || defined(CYGWIN)
++EASY_COMP_DIFF_IMPL(sg_get_cpu_stats_diff,sg_get_cpu_stats,cpu,cpu,SG_CPU_DIFF_IDX,SG_CPU_NOW_IDX,1)
++#else
+@@ -505,0 +528 @@ EASY_COMP_DIFF(sg_get_cpu_stats_diff,sg_get_cpu_stats,cpu,cpu,SG_CPU_DIFF_IDX,SG
++#endif
+diff --git a/src/libstatgrab/globals.h b/src/libstatgrab/globals.h
+index d438057..15b3232 100644
+--- a/src/libstatgrab/globals.h
++++ b/src/libstatgrab/globals.h
+@@ -7,0 +8 @@
++ * Local change (2026-12-27): discard unpublished CPU/page vectors on initial read failure.
+@@ -144 +145,4 @@ void *sg_comp_get_tls(unsigned id);
+-#define EASY_COMP_ACCESS(fn,comp,name,idx)		\
++#define EASY_COMP_ACCESS(fn,comp,name,idx) EASY_COMP_ACCESS_IMPL(fn,comp,name,idx,0)
++/* Atomic collectors preserve old rows and must not retain a newly allocated,
++ * uninitialized row when the first sample fails. */
++#define EASY_COMP_ACCESS_IMPL(fn,comp,name,idx,discard_new)		\
+@@ -158 +162,2 @@ void *sg_comp_get_tls(unsigned id);
+-		if(!comp##_glob->comp##_vectors[idx])	\
++		int new_vector = !comp##_glob->comp##_vectors[idx]; \
++		if(new_vector)	\
+@@ -171,0 +177,4 @@ void *sg_comp_get_tls(unsigned id);
++			if(discard_new && new_vector) { \
++				sg_vector_free(comp##_glob->comp##_vectors[idx]); \
++				comp##_glob->comp##_vectors[idx] = NULL; \
++			} \
+@@ -287 +296,2 @@ void *sg_comp_get_tls(unsigned id);
+-#define EASY_COMP_DIFF(fn,getfn,comp,name,diffidx,nowidx) \
++#define EASY_COMP_DIFF(fn,getfn,comp,name,diffidx,nowidx) EASY_COMP_DIFF_IMPL(fn,getfn,comp,name,diffidx,nowidx,0)
++#define EASY_COMP_DIFF_IMPL(fn,getfn,comp,name,diffidx,nowidx,discard_new) \
+@@ -305 +315,2 @@ void *sg_comp_get_tls(unsigned id);
+-		if(!comp##_glob->comp##_vectors[diffidx]) \
++		int new_vector = !comp##_glob->comp##_vectors[diffidx]; \
++		if(new_vector) \
+@@ -320,0 +332,4 @@ void *sg_comp_get_tls(unsigned id);
++			if(discard_new && new_vector) { \
++				sg_vector_free(comp##_glob->comp##_vectors[diffidx]); \
++				comp##_glob->comp##_vectors[diffidx] = NULL; \
++			} \
+diff --git a/src/libstatgrab/page_stats.c b/src/libstatgrab/page_stats.c
+index 63eb0d5..bc6ba75 100644
+--- a/src/libstatgrab/page_stats.c
++++ b/src/libstatgrab/page_stats.c
+@@ -7,0 +8 @@
++ * Local change (2026-12-27): reject incomplete proc paging reads and preserve valid samples.
+@@ -38,0 +40,3 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
++	/* Keep the last successful diff baseline intact on a failed scan. */
++	sg_page_stats sample, *result = page_stats_buf;
++	page_stats_buf = &sample;
+@@ -91 +95 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-		while( (matches < 2) && (fgets(line_buf, sizeof(line_buf), f) != NULL) ) {
++		while (matches < 2) {
+@@ -92,0 +97,8 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
++			char *read_line = fgets(line_buf, sizeof(line_buf), f);
++			if (ferror(f)) {
++				int read_error = errno;
++				fclose(f);
++				RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("page", SG_ERROR_PARSE, read_error, "/proc/vmstat");
++			}
++			if (read_line == NULL)
++				break;
+@@ -113 +125,10 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-		if (sg_f_read_line(f, line_buf, sizeof(line_buf), "page") == NULL) {
++		char *read_line;
++		do {
++			read_line = fgets(line_buf, sizeof(line_buf), f);
++			if (ferror(f)) {
++				int read_error = errno;
++				fclose(f);
++				RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("page", SG_ERROR_PARSE, read_error, "/proc/stat");
++			}
++		} while (read_line != NULL && strncmp(line_buf, "page", 4) != 0);
++		if (read_line == NULL) {
+@@ -115 +136 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-			RETURN_FROM_PREVIOUS_ERROR( "page", sg_get_error() );
++			RETURN_WITH_SET_ERROR("page", SG_ERROR_PARSE, "page missing from /proc/stat");
+@@ -190,0 +212,3 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
++#if defined(LINUX) || defined(CYGWIN)
++	*result = sample;
++#endif
+@@ -238,0 +263,3 @@ VECTOR_INIT_INFO_EMPTY_INIT(sg_page_stats);
++#if defined(LINUX) || defined(CYGWIN)
++EASY_COMP_ACCESS_IMPL(sg_get_page_stats,page,page,SG_PAGE_CUR_IDX,1)
++#else
+@@ -239,0 +267,4 @@ EASY_COMP_ACCESS(sg_get_page_stats,page,page,SG_PAGE_CUR_IDX)
++#endif
++#if defined(LINUX) || defined(CYGWIN)
++EASY_COMP_DIFF_IMPL(sg_get_page_stats_diff,sg_get_page_stats,page,page,SG_PAGE_DIFF_IDX,SG_PAGE_CUR_IDX,1)
++#else
+@@ -240,0 +272 @@ EASY_COMP_DIFF(sg_get_page_stats_diff,sg_get_page_stats,page,page,SG_PAGE_DIFF_I
++#endif

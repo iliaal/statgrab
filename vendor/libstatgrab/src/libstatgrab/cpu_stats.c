@@ -5,6 +5,7 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ * Local change (2026-12-27): reject incomplete proc CPU reads and preserve valid samples.
  * Local change (2026-12-23): a Linux tick counter that went back adds no time.
  * Local change (2026-12-14): scan ordinary /proc/stat CPU counters directly.
  * 
@@ -119,6 +120,9 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 	int proc_stat_cpu;
 	char line[1024];
 	int matched = 0;
+	/* Do not overwrite the borrowed diff baseline until a scan succeeds. */
+	sg_cpu_stats sample, *result = cpu_stats_buf;
+	cpu_stats_buf = &sample;
 #elif defined(ALLBSD)
 # if defined(HAVE_HOST_STATISTICS) || defined(HAVE_HOST_STATISTICS64)
 	host_cpu_load_info_data_t cpustats;
@@ -251,7 +255,15 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 		RETURN_WITH_SET_ERROR_WITH_ERRNO("cpu", SG_ERROR_OPEN, "/proc/stat");
 	}
 
-	while( (matched < 4) && ( fgets(line, sizeof(line), f) != NULL ) ) {
+	while (matched < 4) {
+		char *read_line = fgets(line, sizeof(line), f);
+		if (ferror(f)) {
+			int read_error = errno;
+			fclose(f);
+			RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("cpu", SG_ERROR_PARSE, read_error, "/proc/stat");
+		}
+		if (read_line == NULL)
+			break;
 		if( line[0] == 'c' && line[1] == 'p' && line[2] == 'u' && isblank(line[3]) ) {
 			/* The very first line should be cpu */
 			proc_stat_cpu = scan_cpu_aggregate(line + 3, cpu_stats_buf)
@@ -421,13 +433,20 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 #endif
 
 	cpu_stats_buf->systime=time(NULL);
+#if defined(LINUX) || defined(CYGWIN)
+	*result = sample;
+#endif
 
 	return SG_ERROR_NONE;
 }
 
 VECTOR_INIT_INFO_EMPTY_INIT(sg_cpu_stats);
 
+#if defined(LINUX) || defined(CYGWIN)
+EASY_COMP_ACCESS_IMPL(sg_get_cpu_stats,cpu,cpu,SG_CPU_NOW_IDX,1)
+#else
 EASY_COMP_ACCESS(sg_get_cpu_stats,cpu,cpu,SG_CPU_NOW_IDX)
+#endif
 
 static unsigned long long
 counter_diff(unsigned long long new, unsigned long long old){
@@ -502,7 +521,11 @@ sg_get_cpu_stats_diff_int(sg_cpu_stats *tgt, const sg_cpu_stats *now, const sg_c
 	return SG_ERROR_NONE;
 }
 
+#if defined(LINUX) || defined(CYGWIN)
+EASY_COMP_DIFF_IMPL(sg_get_cpu_stats_diff,sg_get_cpu_stats,cpu,cpu,SG_CPU_DIFF_IDX,SG_CPU_NOW_IDX,1)
+#else
 EASY_COMP_DIFF(sg_get_cpu_stats_diff,sg_get_cpu_stats,cpu,cpu,SG_CPU_DIFF_IDX,SG_CPU_NOW_IDX)
+#endif
 
 VECTOR_INIT_INFO_EMPTY_INIT(sg_cpu_percents);
 

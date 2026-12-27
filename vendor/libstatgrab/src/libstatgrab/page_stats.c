@@ -5,6 +5,7 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ * Local change (2026-12-27): reject incomplete proc paging reads and preserve valid samples.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -36,6 +37,9 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
 	FILE *f;
 #define LINE_BUF_SIZE 256
 	char line_buf[LINE_BUF_SIZE];
+	/* Keep the last successful diff baseline intact on a failed scan. */
+	sg_page_stats sample, *result = page_stats_buf;
+	page_stats_buf = &sample;
 #elif defined(HAVE_HOST_STATISTICS) || defined(HAVE_HOST_STATISTICS64)
 # if defined(HAVE_HOST_STATISTICS64)
 	struct vm_statistics64 vm_stats;
@@ -88,8 +92,16 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
 	if ((f = fopen("/proc/vmstat", "r")) != NULL) {
 		unsigned matches = 0;
 
-		while( (matches < 2) && (fgets(line_buf, sizeof(line_buf), f) != NULL) ) {
+		while (matches < 2) {
 			unsigned long long value;
+			char *read_line = fgets(line_buf, sizeof(line_buf), f);
+			if (ferror(f)) {
+				int read_error = errno;
+				fclose(f);
+				RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("page", SG_ERROR_PARSE, read_error, "/proc/vmstat");
+			}
+			if (read_line == NULL)
+				break;
 
 			if (strncmp(line_buf, "pgpgin ", 7) == 0 &&
 			    sscanf(line_buf + 7, "%llu", &value) == 1) {
@@ -110,9 +122,18 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
 		}
 	}
 	else if ((f = fopen("/proc/stat", "r")) != NULL) {
-		if (sg_f_read_line(f, line_buf, sizeof(line_buf), "page") == NULL) {
+		char *read_line;
+		do {
+			read_line = fgets(line_buf, sizeof(line_buf), f);
+			if (ferror(f)) {
+				int read_error = errno;
+				fclose(f);
+				RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("page", SG_ERROR_PARSE, read_error, "/proc/stat");
+			}
+		} while (read_line != NULL && strncmp(line_buf, "page", 4) != 0);
+		if (read_line == NULL) {
 			fclose(f);
-			RETURN_FROM_PREVIOUS_ERROR( "page", sg_get_error() );
+			RETURN_WITH_SET_ERROR("page", SG_ERROR_PARSE, "page missing from /proc/stat");
 		}
 
 		fclose(f);
@@ -188,6 +209,9 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
 	RETURN_WITH_SET_ERROR("page", SG_ERROR_UNSUPPORTED, OS_TYPE);
 #endif
 
+#if defined(LINUX) || defined(CYGWIN)
+	*result = sample;
+#endif
 	return SG_ERROR_NONE;
 }
 
@@ -236,5 +260,13 @@ VECTOR_INIT_INFO_EMPTY_INIT(sg_page_stats);
 #define SG_PAGE_CUR_IDX 	0
 #define SG_PAGE_DIFF_IDX	1
 
+#if defined(LINUX) || defined(CYGWIN)
+EASY_COMP_ACCESS_IMPL(sg_get_page_stats,page,page,SG_PAGE_CUR_IDX,1)
+#else
 EASY_COMP_ACCESS(sg_get_page_stats,page,page,SG_PAGE_CUR_IDX)
+#endif
+#if defined(LINUX) || defined(CYGWIN)
+EASY_COMP_DIFF_IMPL(sg_get_page_stats_diff,sg_get_page_stats,page,page,SG_PAGE_DIFF_IDX,SG_PAGE_CUR_IDX,1)
+#else
 EASY_COMP_DIFF(sg_get_page_stats_diff,sg_get_page_stats,page,page,SG_PAGE_DIFF_IDX,SG_PAGE_CUR_IDX)
+#endif

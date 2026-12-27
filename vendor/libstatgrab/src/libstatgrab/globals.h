@@ -5,6 +5,7 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ * Local change (2026-12-27): discard unpublished CPU/page vectors on initial read failure.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -141,7 +142,10 @@ void *sg_comp_get_tls(unsigned id);
 		&sg_##comp##_status			\
 	}
 
-#define EASY_COMP_ACCESS(fn,comp,name,idx)		\
+#define EASY_COMP_ACCESS(fn,comp,name,idx) EASY_COMP_ACCESS_IMPL(fn,comp,name,idx,0)
+/* Atomic collectors preserve old rows and must not retain a newly allocated,
+ * uninitialized row when the first sample fails. */
+#define EASY_COMP_ACCESS_IMPL(fn,comp,name,idx,discard_new)		\
 	sg_##name##_stats *fn(size_t *entries) {	\
 							\
 		struct sg_##comp##_glob *comp##_glob = GLOBAL_GET_TLS(comp); \
@@ -155,7 +159,8 @@ void *sg_comp_get_tls(unsigned id);
 			return NULL;			\
 		}					\
 							\
-		if(!comp##_glob->comp##_vectors[idx])	\
+		int new_vector = !comp##_glob->comp##_vectors[idx]; \
+		if(new_vector)	\
 			comp##_glob->comp##_vectors[idx] = sg_vector_create(1, 1, 1, & VECTOR_INIT_INFO(sg_##name##_stats)); \
 							\
 		if(comp##_glob->comp##_vectors[idx]){	\
@@ -169,6 +174,10 @@ void *sg_comp_get_tls(unsigned id);
 					*entries = VECTOR_ITEM_COUNT(comp##_glob->comp##_vectors[idx]); \
 				return name##_stats;	\
 			}				\
+			if(discard_new && new_vector) { \
+				sg_vector_free(comp##_glob->comp##_vectors[idx]); \
+				comp##_glob->comp##_vectors[idx] = NULL; \
+			} \
 		}					\
 		else {					\
 			rc = sg_get_error();		\
@@ -284,7 +293,8 @@ void *sg_comp_get_tls(unsigned id);
 		return NULL;				\
 	}
 
-#define EASY_COMP_DIFF(fn,getfn,comp,name,diffidx,nowidx) \
+#define EASY_COMP_DIFF(fn,getfn,comp,name,diffidx,nowidx) EASY_COMP_DIFF_IMPL(fn,getfn,comp,name,diffidx,nowidx,0)
+#define EASY_COMP_DIFF_IMPL(fn,getfn,comp,name,diffidx,nowidx,discard_new) \
 	sg_##name##_stats *fn(size_t *entries) {	\
 							\
 		struct sg_##comp##_glob *comp##_glob = GLOBAL_GET_TLS(comp); \
@@ -302,7 +312,8 @@ void *sg_comp_get_tls(unsigned id);
 			return getfn(entries);		\
 		}					\
 							\
-		if(!comp##_glob->comp##_vectors[diffidx]) \
+		int new_vector = !comp##_glob->comp##_vectors[diffidx]; \
+		if(new_vector) \
 			comp##_glob->comp##_vectors[diffidx] = sg_vector_create(1, 1, 1, & VECTOR_INIT_INFO(sg_##name##_stats)); \
 							\
 		if(comp##_glob->comp##_vectors[diffidx]) { \
@@ -318,6 +329,10 @@ void *sg_comp_get_tls(unsigned id);
 					*entries = VECTOR_ITEM_COUNT(comp##_glob->comp##_vectors[diffidx]); \
 				return name##_diff;	\
 			}				\
+			if(discard_new && new_vector) { \
+				sg_vector_free(comp##_glob->comp##_vectors[diffidx]); \
+				comp##_glob->comp##_vectors[diffidx] = NULL; \
+			} \
 		}					\
 							\
 		WARN_LOG_FMT(#comp, #fn " failed with %s", sg_str_error(sg_get_error())); \

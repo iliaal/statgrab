@@ -15,6 +15,12 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux/Cygwin: CPU and paging statistics report
+  failed reads of `/proc/stat` and `/proc/vmstat` with their original errno
+  instead of returning partial counters or losing the last valid diff
+  baseline. A missing legacy `page` row reports a parse error. External
+  library builds are unchanged.
+
 - Bundled libstatgrab on Linux: network counters, interface information and
   disk I/O report a read error from `/proc/net/dev` or `/proc/diskstats`
   instead of returning partial samples. The read errno is preserved, and
