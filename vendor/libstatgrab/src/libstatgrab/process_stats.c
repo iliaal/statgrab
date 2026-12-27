@@ -6,6 +6,8 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
+ *
  * Local change (2026-12-25): Release PID blocks and live streams on process-list allocation failure.
  * Local change (2026-12-25): Report Linux proc-directory scan errors instead of partial lists.
  * Local change (2026-12-24): Linux idle kernel threads count as sleeping, traced processes as stopped.
@@ -605,7 +607,13 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 	}
 	/* Keep the hundredths: whole seconds put the age of a process up to
 	 * one second short, or at or below zero for one started this second. */
-	if( ( fscanf(f, FMT_TIME_T ".%2u", &uptime, &uptime_cs) ) < 1 ) {
+	int converted = fscanf(f, FMT_TIME_T ".%2u", &uptime, &uptime_cs);
+	if (ferror(f)) {
+		int read_error = errno;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("process", SG_ERROR_PARSE, read_error, PROC_LOCATION "/uptime");
+	}
+	if (converted < 1) {
 		fclose(f);
 		RETURN_WITH_SET_ERROR("process", SG_ERROR_PARSE, NULL);
 	}

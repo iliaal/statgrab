@@ -5,6 +5,8 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ *
+ * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
  * 
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -456,7 +458,13 @@ sysinfo_again:
 	}
 
 #define TIME_T_SCANF_FMT (sizeof(int[(((time_t)-1)/2)%4+1]) == sizeof(int[1]) ? "%ld %*d" : "%lu %*d" )
-	if((fscanf(f,TIME_T_SCANF_FMT,&host_info_buf->uptime)) != 1){
+	int converted = fscanf(f, TIME_T_SCANF_FMT,&host_info_buf->uptime);
+	if (ferror(f)) {
+		int read_error = errno;
+		fclose(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("os", SG_ERROR_PARSE, read_error, "/proc/uptime");
+	}
+	if (converted != 1) {
 		fclose(f);
 		RETURN_WITH_SET_ERROR("os", SG_ERROR_PARSE, NULL);
 	}

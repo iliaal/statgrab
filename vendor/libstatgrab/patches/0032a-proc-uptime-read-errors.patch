@@ -1,0 +1,32 @@
+diff --git a/src/libstatgrab/os_info.c b/src/libstatgrab/os_info.c
+index 0a987b3..6efdc11 100644
+--- a/src/libstatgrab/os_info.c
++++ b/src/libstatgrab/os_info.c
+@@ -7,0 +8,2 @@
++ *
++ * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
+@@ -459 +461,7 @@ sysinfo_again:
+-	if((fscanf(f,TIME_T_SCANF_FMT,&host_info_buf->uptime)) != 1){
++	int converted = fscanf(f, TIME_T_SCANF_FMT,&host_info_buf->uptime);
++	if (ferror(f)) {
++		int read_error = errno;
++		fclose(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("os", SG_ERROR_PARSE, read_error, "/proc/uptime");
++	}
++	if (converted != 1) {
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index a85c781..a4b8d54 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -8,0 +9,2 @@
++ * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
++ *
+@@ -608 +610,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+-	if( ( fscanf(f, FMT_TIME_T ".%2u", &uptime, &uptime_cs) ) < 1 ) {
++	int converted = fscanf(f, FMT_TIME_T ".%2u", &uptime, &uptime_cs);
++	if (ferror(f)) {
++		int read_error = errno;
++		fclose(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("process", SG_ERROR_PARSE, read_error, PROC_LOCATION "/uptime");
++	}
++	if (converted < 1) {
