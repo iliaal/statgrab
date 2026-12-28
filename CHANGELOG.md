@@ -15,6 +15,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux converts `/proc/PID/stat` RSS pages directly
+  to bytes instead of adding three obsolete administrative pages, so
+  `size_in_mem` in `sg_process_stats()` and `Statgrab::processes()` drops by
+  three pages (12,288 bytes on 4 KiB-page hosts) and zombies report 0 instead
+  of 12,288. External library builds are unchanged.
 - Bundled libstatgrab on Linux keeps complete filesystem names from
   `/proc/filesystems` in the procedural and object-oriented valid-filesystem
   lists and mount filters. For example, `binfmt_misc` previously became
