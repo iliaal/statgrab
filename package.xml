@@ -43,10 +43,10 @@ Requires libstatgrab >= 0.92 and PHP >= 8.0 (NTS or ZTS).
   <email>ilia@ilia.ws</email>
   <active>yes</active>
  </lead>
- <date>2026-11-20</date>
+ <date>2026-12-28</date>
  <version>
-  <release>2.3.2</release>
-  <api>2.3.2</api>
+  <release>2.4.0</release>
+  <api>2.4.0</api>
  </version>
  <stability>
   <release>stable</release>
@@ -54,18 +54,17 @@ Requires libstatgrab >= 0.92 and PHP >= 8.0 (NTS or ZTS).
  </stability>
  <license uri="http://www.php.net/license">PHP License 3.01</license>
  <notes>
-ZTS, FrankenPHP worker mode, and bundled-library fixes.
+Linux bundled-library fixes, lower PHP memory use, and faster polling.
 
-- Under ZTS on glibc, an sg_fs_stats() call stalled on a hung mount no
-  longer blocks other threads' sg_fs_stats() and sg_valid_filesystems().
-- A thread that used statgrab no longer crashes on exit after the host
-  unloads the extension.
-- sg_error_details() no longer reports an error from an earlier request
-  on the same thread, including in FrankenPHP worker mode.
-- Bundled libstatgrab reports a mount-table open failure from
-  sg_fs_stats(), and always uses glibc's regex when PHP links oniguruma.
-- On PHP 8.5.12+ and 8.6, a result that outgrows memory_limit ends with
-  the memory-limit fatal error instead of exit status 137.
+- Bundled libstatgrab on Linux reports failed or incomplete reads and
+  allocations as errors instead of returning partial results.
+- size_in_mem of a process no longer includes three extra pages, and
+  session_id holds the kernel session ID.
+- Restarted interface and disk counters, CPU ticks that go backwards,
+  process CPU percentages and process names are reported correctly.
+- Result rows share field names and repeated strings, and the bundled
+  Linux parsers are faster.
+- php --ri statgrab shows whether libstatgrab is bundled or external.
 
 See CHANGELOG.md for the full list.
  </notes>

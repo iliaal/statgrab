@@ -6,6 +6,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-28
+
 ### Added
 
 - `php --ri statgrab` reports whether the extension was built with bundled or external libstatgrab, separately from its initialization status.
@@ -306,7 +308,8 @@ this project adheres to [Semantic Versioning](https://semver.org).
   `.release-config` and CI for safety against system libstatgrab
   shipping the unpatched library.
 
-[Unreleased]: https://github.com/iliaal/statgrab/compare/2.3.3...HEAD
+[Unreleased]: https://github.com/iliaal/statgrab/compare/2.4.0...HEAD
+[2.4.0]: https://github.com/iliaal/statgrab/releases/tag/2.4.0
 [2.3.3]: https://github.com/iliaal/statgrab/releases/tag/2.3.3
 [2.3.2]: https://github.com/iliaal/statgrab/releases/tag/2.3.2
 [2.3.1]: https://github.com/iliaal/statgrab/releases/tag/2.3.1
