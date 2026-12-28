@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-27): Convert Linux RSS pages without an administrative-page adjustment.
  * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
  *
  * Local change (2026-12-25): Release PID blocks and live streams on process-list allocation failure.
@@ -694,8 +695,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 			f = NULL;
 			continue;
 		}
-		/* +3 because man page says "Resident  Set Size: number of pages the process has in real memory, minus 3 for administrative purposes." */
-		proc_stats_ptr[proc_items].proc_resident = (proc_stats_ptr[proc_items].proc_resident + 3) * sys_page_size;
+		proc_stats_ptr[proc_items].proc_resident *= sys_page_size;
 		switch (s) {
 		case 'S':
 		case 'I': /* idle kernel thread; kernel workers showed S before Linux 4.14 */

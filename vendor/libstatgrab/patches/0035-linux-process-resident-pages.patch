@@ -1,0 +1,10 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index a4b8d54..5ce2138 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-27): Convert Linux RSS pages without an administrative-page adjustment.
+@@ -697,2 +698 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+-		/* +3 because man page says "Resident  Set Size: number of pages the process has in real memory, minus 3 for administrative purposes." */
+-		proc_stats_ptr[proc_items].proc_resident = (proc_stats_ptr[proc_items].proc_resident + 3) * sys_page_size;
++		proc_stats_ptr[proc_items].proc_resident *= sys_page_size;

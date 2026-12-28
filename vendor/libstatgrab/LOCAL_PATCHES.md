@@ -577,6 +577,20 @@ also match the new expression.
 
 Local only; not submitted upstream.
 
+### 0035-linux-process-resident-pages.patch (2026-12-27)
+
+`src/libstatgrab/process_stats.c` converts the Linux `/proc/PID/stat` RSS
+field directly from pages to bytes. The old addition of three administrative
+pages overstated every process's resident memory, including zombies with
+zero RSS, by three pages (12,288 bytes on a 4 KiB-page host). External
+library builds and other platforms are unchanged.
+
+`tests/039-process-resident.phpt` creates an unreaped child, verifies its
+kernel RSS is zero, and checks both PHP process APIs. `tests/c/proc-stat.sh`
+checks the exact page conversion across ordinary and fallback parser inputs.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

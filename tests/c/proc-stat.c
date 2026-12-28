@@ -137,7 +137,7 @@ int main(void)
 		if (row->parent != cases[i].parent || row->pgid != cases[i].pgid
 		    || row->sessid != cases[i].sessid || row->nice != cases[i].nice
 		    || row->proc_size != cases[i].size
-		    || row->proc_resident != (cases[i].rss + 3) * (unsigned long long) page
+		    || row->proc_resident != cases[i].rss * (unsigned long long) page
 		    || row->time_spent != cases[i].cpu_ticks / ticks
 		    || row->state != cases[i].state) {
 			fprintf(stderr, "FAIL: %s: parent %d pgid %d sessid %d nice %d size %llu resident %llu time %lld state %d\n",
