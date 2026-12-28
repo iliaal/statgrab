@@ -637,6 +637,24 @@ empty argv[0], unterminated data and all-NUL padding in the native reader.
 
 Local only; not submitted upstream.
 
+### 0038-meminfo-complete-samples.patch (2026-12-28)
+
+`src/libstatgrab/memory_stats.c` and `swap_stats.c` — collect fresh
+Linux/Cygwin samples before publishing. Linux requires successfully parsed
+MemTotal, MemFree and Cached rows; Cygwin requires the first two and retains
+the optional cache fallback (zero if absent). Swap requires both distinct
+keys and still stops after both have been read. Duplicate memory rows and
+duplicates before the final distinct swap key retain the last successful
+value. An incomplete sample reports SG_ERROR_PARSE; I/O errors retain errno.
+Previously published borrowed rows are not changed on failure.
+
+Reproducer: `tests/c/meminfo.sh` injects clean incomplete streams,
+unparseable rows, repeated swap keys and I/O errors after valid samples;
+checks both native getter forms, preservation and recovery. The failure
+inputs are synthetic procfs readings, not claimed kernel-originated failures.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

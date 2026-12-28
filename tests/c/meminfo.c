@@ -100,11 +100,19 @@ static int check_faults(void)
 	for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); ++i) {
 		for (int reentrant = 0; reentrant <= 1; ++reentrant) {
 			size_t count = 99;
+			sg_mem_stats *previous = sg_get_mem_stats(&count);
+			if (!previous || count != 1) return 1;
+			sg_mem_stats saved = *previous;
 			fault_at = limits[i];
 			fault_reads = fault_closes = 0;
 			inject_error = 1;
 			sg_mem_stats *memory = reentrant ? sg_get_mem_stats_r(&count) : sg_get_mem_stats(&count);
 			bad |= check_failure("memory", memory, count);
+			if (previous->total != saved.total || previous->free != saved.free ||
+			    previous->cache != saved.cache || previous->used != saved.used) {
+				fputs("FAIL: memory I/O error replaced previous sample\n", stderr);
+				bad = 1;
+			}
 			if (reentrant && memory)
 				sg_free_mem_stats(memory);
 
@@ -125,11 +133,19 @@ static int check_faults(void)
 	for (size_t i = 0; i < sizeof(swap_limits) / sizeof(swap_limits[0]); ++i) {
 		for (int reentrant = 0; reentrant <= 1; ++reentrant) {
 			size_t count = 99;
+			sg_swap_stats *previous = sg_get_swap_stats(&count);
+			if (!previous || count != 1) return 1;
+			sg_swap_stats saved = *previous;
 			fault_at = swap_limits[i];
 			fault_reads = fault_closes = 0;
 			inject_error = 1;
 			sg_swap_stats *swap = reentrant ? sg_get_swap_stats_r(&count) : sg_get_swap_stats(&count);
 			bad |= check_failure("swap", swap, count);
+			if (previous->total != saved.total || previous->free != saved.free ||
+			    previous->used != saved.used) {
+				fputs("FAIL: swap I/O error replaced previous sample\n", stderr);
+				bad = 1;
+			}
 			if (reentrant && swap)
 				sg_free_swap_stats(swap);
 
@@ -146,6 +162,88 @@ static int check_faults(void)
 			if (reentrant && swap)
 				sg_free_swap_stats(swap);
 			inject_error = 0;
+		}
+	}
+	return bad;
+}
+
+/* Clean EOF with missing counters must not recycle byte-valued data
+ * from a previous borrowed poll. Repeated swap keys do not fill two slots. */
+static int check_incomplete(void)
+{
+	static char valid[] = "MemTotal: 8192 kB\nMemFree: 128 kB\nCached: 512 kB\nSwapTotal: 1024 kB\nSwapFree: 512 kB\n";
+	static char *missing_mem[] = {
+		"",
+		"MemFree: 128 kB\nCached: 512 kB\n",
+		"MemTotal: 8192 kB\nCached: 512 kB\n",
+		"MemTotal: 8192 kB\nMemFree: 128 kB\n",
+		"MemTotal: invalid kB\nMemFree: 128 kB\nCached: 512 kB\n",
+		"MemTotal: 8192 kB\nMemFree: invalid kB\nCached: 512 kB\n",
+		"MemTotal: 8192 kB\nMemFree: 128 kB\nCached: invalid kB\n"
+	};
+	static char *missing_swap[] = {
+		"",
+		"SwapTotal: 1024 kB\n",
+		"SwapFree: 512 kB\n",
+		"SwapTotal: 1024 kB\nSwapTotal: 2048 kB\n",
+		"SwapFree: 512 kB\nSwapFree: 256 kB\n",
+		"SwapTotal: invalid kB\nSwapFree: 512 kB\n",
+		"SwapFree: invalid kB\nSwapTotal: 1024 kB\n"
+	};
+	static char repeated_swap[] = "SwapTotal: 1024 kB\nSwapTotal: 2048 kB\nSwapFree: 512 kB\nSwapFree: 256 kB\n";
+	static char reverse_swap[] = "SwapFree: 512 kB\nSwapFree: 256 kB\nSwapTotal: 1024 kB\n";
+	int bad = 0;
+	for (int reentrant = 0; reentrant <= 1; ++reentrant) {
+		for (size_t i = 0; i < sizeof(missing_mem) / sizeof(missing_mem[0]); ++i) {
+			size_t count = 99;
+			snapshot = valid;
+			sg_mem_stats *previous = sg_get_mem_stats(&count);
+			if (!previous || count != 1) return 1;
+			sg_mem_stats saved = *previous;
+			snapshot = missing_mem[i];
+			sg_mem_stats *m = reentrant ? sg_get_mem_stats_r(&count) : sg_get_mem_stats(&count);
+			if (m || count != 0 || sg_get_error() != SG_ERROR_PARSE) {
+				fprintf(stderr, "FAIL: incomplete memory %zu/%d (count=%zu)\n", i, reentrant, count);
+				bad = 1;
+			}
+			if (reentrant && m) sg_free_mem_stats(m);
+			if (previous->total != saved.total || previous->free != saved.free ||
+			    previous->cache != saved.cache || previous->used != saved.used) {
+				fputs("FAIL: incomplete memory overwrote previous sample\n", stderr);
+				bad = 1;
+			}
+		}
+		for (size_t i = 0; i < sizeof(missing_swap) / sizeof(missing_swap[0]); ++i) {
+			size_t count = 99;
+			snapshot = valid;
+			sg_swap_stats *previous = sg_get_swap_stats(&count);
+			if (!previous || count != 1) return 1;
+			sg_swap_stats saved = *previous;
+			snapshot = missing_swap[i];
+			sg_swap_stats *s = reentrant ? sg_get_swap_stats_r(&count) : sg_get_swap_stats(&count);
+			if (s || count != 0 || sg_get_error() != SG_ERROR_PARSE) {
+				fprintf(stderr, "FAIL: incomplete swap %zu/%d (count=%zu)\n", i, reentrant, count);
+				bad = 1;
+			}
+			if (reentrant && s) sg_free_swap_stats(s);
+			if (previous->total != saved.total || previous->free != saved.free ||
+			    previous->used != saved.used) {
+				fputs("FAIL: incomplete swap overwrote previous sample\n", stderr);
+				bad = 1;
+			}
+		}
+		char *complete[] = { repeated_swap, reverse_swap, valid };
+		unsigned long long totals[] = { 2048, 1024, 1024 }, frees[] = { 512, 256, 512 };
+		for (size_t i = 0; i < sizeof(complete) / sizeof(complete[0]); ++i) {
+			size_t count = 99;
+			snapshot = complete[i];
+			sg_swap_stats *s = reentrant ? sg_get_swap_stats_r(&count) : sg_get_swap_stats(&count);
+			if (!s || count != 1 || s->total != totals[i] * 1024 ||
+			    s->free != frees[i] * 1024 || s->used != (totals[i] - frees[i]) * 1024) {
+				fprintf(stderr, "FAIL: distinct swap rows %zu/%d\n", i, reentrant);
+				bad = 1;
+			}
+			if (reentrant && s) sg_free_swap_stats(s);
 		}
 	}
 	return bad;
@@ -193,6 +291,7 @@ int main(int argc, char **argv)
 	}
 
 	bad |= check_faults();
+	bad |= check_incomplete();
 	sg_shutdown();
 	if (!bad)
 		puts("PASS: bundled meminfo readers preserve memory and swap results");
