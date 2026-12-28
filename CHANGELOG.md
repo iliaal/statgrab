@@ -50,6 +50,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
   when `/proc/filesystems` cannot be opened or its parser regex cannot
   be compiled, instead of an empty or truncated list. External builds
   and successful proc-file discovery are unchanged.
+- Bundled libstatgrab on Linux also falls back to the complete built-in
+  filesystem list when reading `/proc/filesystems` fails after opening it.
+  Both valid-filesystem APIs and mount filtering avoid a partial list.
+  Clean EOF, successful discovery and external library builds are unchanged.
 - Bundled libstatgrab on 64-bit Linux: when a network interface or disk is recreated under the same name, `sg_network_stats_diff()`, `sg_diskio_stats_diff()`, `Statgrab::network(true)` and `Statgrab::disks(true)` return the new value of a counter that dropped, instead of up to 4 GiB of false traffic or a negative number. An interface whose driver keeps a 32-bit counter now reads low when it wraps: going from 4294967290 to 10 gives 10, where it gave the correct 16 before.
 - Bundled libstatgrab on Linux/Cygwin: host information and Linux process
   statistics reject failed reads of `/proc/uptime`, preserving the read

@@ -10,7 +10,24 @@
 
 static FILE *proc_file;
 static int opened, closed, active, fallback, regex_failed;
-static int fail_at, calls, injected, rows;
+static int fail_at, calls, injected, rows, read_failed, await_fallback;
+static char read_input[512];
+static size_t read_length, read_offset;
+
+static ssize_t interrupted_read(void *cookie, char *buffer, size_t size)
+{
+	(void)cookie;
+	if (read_offset == read_length) {
+		++read_failed;
+		errno = EIO;
+		return -1;
+	}
+	if (size > read_length - read_offset)
+		size = read_length - read_offset;
+	memcpy(buffer, read_input + read_offset, size);
+	read_offset += size;
+	return (ssize_t)size;
+}
 static void *live[100];
 
 #ifndef FS_DISCOVERY_FOPEN
@@ -69,6 +86,17 @@ FILE *WRAP(FS_DISCOVERY_FOPEN)(const char *path, const char *mode)
 		errno = EACCES;
 		return NULL;
 	}
+	if (fallback == 3) {
+		if (rows < 0 || rows > 32) abort();
+		for (int i = rows; i > 0; --i)
+			read_length += (size_t)snprintf(read_input + read_length,
+				sizeof(read_input) - read_length, "\tfs%03d\n", i);
+		cookie_io_functions_t io = { .read = interrupted_read };
+		proc_file = fopencookie(NULL, mode, io);
+		if (!proc_file) abort();
+		active = 1;
+		return proc_file;
+	}
 	proc_file = tmpfile();
 	if (!proc_file)
 		abort();
@@ -84,9 +112,10 @@ int __wrap_fclose(FILE *f)
 	if (f == proc_file) {
 		++closed;
 		proc_file = NULL;
-		/* The regex failure switches to the built-in array after closing
-		 * the file. Keep tracking until its injected allocation fails. */
-		active = fallback && regex_failed && !injected;
+		/* Regex and stream failures switch to the built-in array after
+		 * closing the file. Keep tracking until an allocation fails. */
+		active = regex_failed && !injected;
+		await_fallback = read_failed && !injected;
 	}
 	return __real_fclose(f);
 }
@@ -102,6 +131,12 @@ int __wrap_sg_regcomp(regex_t *re, const char *pattern, int flags)
 
 void *__wrap_calloc(size_t count, size_t size)
 {
+	if (await_fallback) {
+		/* Only arm the fallback's initial array, not another component
+		 * if the interrupted-read path is missing. */
+		active = count == 35 && size == sizeof(char *);
+		await_fallback = 0;
+	}
 	int track = active && size == sizeof(char *);
 	void *ptr;
 	if (track && fail_allocation())
@@ -114,6 +149,8 @@ void *__wrap_calloc(size_t count, size_t size)
 
 void *__wrap_realloc(void *ptr, size_t size)
 {
+	/* The old path shrinks the partial array instead of falling back. */
+	await_fallback = 0;
 	int index = index_of(ptr), track = active;
 	void *result;
 	if (track && fail_allocation())
@@ -175,7 +212,8 @@ int main(int argc, char **argv)
 				bad = 1;
 		}
 	}
-	if (opened != 1 || closed != (fallback != 2) || regex_failed != (fallback == 1))
+	if (opened != 1 || closed != (fallback != 2) || regex_failed != (fallback == 1) ||
+	    (fallback == 3 && !read_failed))
 		bad = 1;
 	sg_shutdown();
 	if (count_live() != 0)

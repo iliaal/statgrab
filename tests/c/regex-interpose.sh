@@ -48,3 +48,10 @@ locale -a > "$work/locales"
 if grep -Ei '^de_DE\.(utf8|UTF-8)$' "$work/locales" >/dev/null; then
     LC_ALL=de_DE.UTF-8 check_discovery 4 0
 fi
+
+# A read error is not clean EOF, even after valid rows or a partial token.
+# Check the initial allocation, grown array and actual mount filter.
+for count in 0 1 17 32; do
+    check_discovery 5 "$count"
+    check_discovery 6 "$count"
+done

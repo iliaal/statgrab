@@ -43,6 +43,31 @@ void regfree(regex_t *preg)
  * Only /proc/filesystems, its regex, and the name fixture's mount table
  * are intercepted. */
 static int discovery_mode, fixture_count, discovery_opens, regex_failures;
+static int read_faults, read_closes;
+static char read_input[8192];
+static size_t read_length, read_offset;
+
+static ssize_t read_interrupted(void *cookie, char *buffer, size_t size)
+{
+	(void)cookie;
+	if (read_offset == read_length) {
+		++read_faults;
+		errno = EIO;
+		return -1;
+	}
+	if (size > read_length - read_offset)
+		size = read_length - read_offset;
+	memcpy(buffer, read_input + read_offset, size);
+	read_offset += size;
+	return (ssize_t)size;
+}
+
+static int close_interrupted(void *cookie)
+{
+	(void)cookie;
+	++read_closes;
+	return 0;
+}
 
 static const char names_fixture[] =
 	"nodev\tbinfmt_misc\nnodev\tfoo_bar\n\tfoo\n\t9p\n"
@@ -64,6 +89,18 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 		errno = EACCES;
 		return NULL;
 	}
+	if (discovery_mode >= 5) {
+		for (int i = fixture_count; i > 0; --i)
+			read_length += (size_t)snprintf(read_input + read_length,
+				sizeof(read_input) - read_length, "\tfs%03d\n", i);
+		if (discovery_mode == 6)
+			read_length += (size_t)snprintf(read_input + read_length,
+				sizeof(read_input) - read_length, "nodev\tpartial");
+		cookie_io_functions_t io = { .read = read_interrupted, .close = close_interrupted };
+		FILE *f = fopencookie(NULL, mode, io);
+		if (!f) abort();
+		return f;
+	}
 	FILE *stream = tmpfile();
 	if (stream != NULL) {
 		if (discovery_mode == 4) {
@@ -81,10 +118,18 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 FILE *__real_setmntent(const char *path, const char *mode);
 FILE *__wrap_setmntent(const char *path, const char *mode)
 {
-	if (discovery_mode != 4)
+	if (discovery_mode < 4)
 		return __real_setmntent(path, mode);
 	FILE *stream = tmpfile();
 	if (stream != NULL) {
+		if (discovery_mode >= 5) {
+			fputs("real / ext4 rw 0 0\n"
+			      "partial / partial rw 0 0\n"
+			      "first / fs001 rw 0 0\n"
+			      "tmp / tmpfs rw 0 0\n", stream);
+			rewind(stream);
+			return stream;
+		}
 		fputs("correct / binfmt_misc rw 0 0\n"
 		      "prefix / binfmt rw 0 0\n"
 		      "control / foo rw 0 0\n"
@@ -124,7 +169,8 @@ static int check_discovery(void)
 	const size_t wanted = discovery_mode == 3 ? (size_t)fixture_count :
 		discovery_mode == 4 ? sizeof(names_expected) / sizeof(*names_expected) : sizeof(expected) / sizeof(*expected);
 	int ok = discovery_opens == 1 && regex_failures == (discovery_mode == 2)
-		&& foreign_calls == 0 && fs != NULL && count == wanted && fs[count] == NULL;
+		&& foreign_calls == 0 && fs != NULL && count == wanted && fs[count] == NULL
+		&& (read_faults > 0) == (discovery_mode >= 5) && read_closes == (discovery_mode >= 5);
 	printf("discovery=%d entries=%zu opens=%d regex_failures=%d\n",
 		discovery_mode, count, discovery_opens, regex_failures);
 	for (size_t i = 0; fs != NULL && i < count; ++i) {
@@ -150,6 +196,12 @@ static int check_discovery(void)
 		}
 		ok = ok && mount_ok;
 	}
+	if (discovery_mode >= 5) {
+		size_t mounts = 0;
+		sg_fs_stats *stats = sg_get_fs_stats(&mounts);
+		ok = ok && stats && mounts == 2 && !strcmp(stats[0].fs_type, "ext4")
+			&& !strcmp(stats[1].fs_type, "tmpfs");
+	}
 	sg_shutdown();
 	puts(ok ? "PASS: filesystem discovery" : "FAIL: filesystem discovery");
 	return !ok;
@@ -160,7 +212,8 @@ int main(int argc, char **argv)
 	if (argc == 3) {
 		discovery_mode = atoi(argv[1]);
 		fixture_count = atoi(argv[2]);
-		if (discovery_mode < 1 || discovery_mode > 4 || fixture_count < 0 || fixture_count > 999) {
+		if (discovery_mode < 1 || discovery_mode > 6 || fixture_count < 0 || fixture_count > 999 ||
+		    (discovery_mode >= 5 && fixture_count > 32)) {
 			return 2;
 		}
 		if (discovery_mode == 4 && setlocale(LC_ALL, "") == NULL) {

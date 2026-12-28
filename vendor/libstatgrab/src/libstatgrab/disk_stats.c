@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-28): use the built-in filter after interrupted Linux filesystem discovery.
  * Local change (2026-12-27): keep the complete Linux filesystem name token.
  * Local change (2026-12-26): reject incomplete Linux diskstats streams on read error.
  * Local change (2026-12-25): Linux filesystem discovery frees partial allocations on failure.
@@ -535,6 +536,13 @@ init_valid_fs_types(void) {
 			}
 		}
 		regfree( &re );
+		if( ferror(fh) ) {
+			fclose( fh );
+			while( i != 0 )
+				free(valid_file_systems[--i]);
+			free(valid_file_systems);
+			goto use_builtin_fs;
+		}
 		fclose( fh );
 	}
 	else {

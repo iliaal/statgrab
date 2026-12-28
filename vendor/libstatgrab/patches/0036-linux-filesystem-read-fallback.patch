@@ -1,0 +1,14 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 37ed1bf..646c865 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-28): use the built-in filter after interrupted Linux filesystem discovery.
+@@ -537,0 +539,7 @@ init_valid_fs_types(void) {
++		if( ferror(fh) ) {
++			fclose( fh );
++			while( i != 0 )
++				free(valid_file_systems[--i]);
++			free(valid_file_systems);
++			goto use_builtin_fs;
++		}
