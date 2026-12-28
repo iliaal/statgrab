@@ -39,6 +39,16 @@ static ssize_t read_meminfo(void *cookie, char *buffer, size_t size)
 	return (ssize_t)size;
 }
 
+/* fmemopen(buffer, 0, "r") is rejected on some libc versions.
+ * Model a successful open followed by clean EOF explicitly. */
+static ssize_t read_empty_meminfo(void *cookie, char *buffer, size_t size)
+{
+	(void)cookie;
+	(void)buffer;
+	(void)size;
+	return 0;
+}
+
 static int close_meminfo(void *cookie)
 {
 	(void)cookie;
@@ -56,6 +66,10 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 		if (inject_error) {
 			cookie_io_functions_t io = { .read = read_meminfo, .close = close_meminfo };
 			offset = 0;
+			return fopencookie(NULL, mode, io);
+		}
+		if (*snapshot == '\0') {
+			cookie_io_functions_t io = { .read = read_empty_meminfo };
 			return fopencookie(NULL, mode, io);
 		}
 		return fmemopen(snapshot, strlen(snapshot), mode);
