@@ -36,3 +36,9 @@ done
 for rows in 0 15 17 32; do
     "$work/fs-discovery-alloc" 0 "$rows" 0
 done
+
+# A grown partial list must also be freed if its fallback allocation fails.
+# For 17 names: initial array, 17 copies, one growth, then fallback array.
+for fail in 20 21 24; do
+    "$work/fs-discovery-alloc" 3 17 "$fail"
+done

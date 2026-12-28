@@ -591,6 +591,22 @@ checks the exact page conversion across ordinary and fallback parser inputs.
 
 Local only; not submitted upstream.
 
+### 0036-linux-filesystem-read-fallback.patch (2026-12-28)
+
+`src/libstatgrab/disk_stats.c` — distinguish an interrupted
+`/proc/filesystems` read from clean EOF, release all discovered names and
+use the existing built-in filter. This avoids installing an incomplete
+list or filtering out mounted filesystems after a successful open.
+Successful reads and existing open/regex/allocation handling are unchanged.
+
+Reproducer: `tests/c/regex-interpose.sh` injects EIO before data, after
+complete rows (including array growth) and after a partial name, verifies
+closure, every built-in name and actual mount filtering.
+`tests/c/fs-discovery-alloc.sh` also exercises allocation failures during
+the fallback after array growth and verifies no partial allocations survive.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
