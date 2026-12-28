@@ -1,0 +1,31 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index a85c781..e58d77c 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -18,0 +19 @@
++ * Local change (2026-12-27): Skip process records with observed per-PID stat/status read errors.
+@@ -658,0 +660,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
++		if( ferror(f) ) {
++			/* Like an unreadable cmdline, skip this process rather than
++			 * accepting a parseable prefix of an interrupted record. */
++			++pid_item;
++			fclose(f);
++			f = NULL;
++			continue;
++		}
+@@ -793,0 +803,10 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
++		/* The status reader can rewind and recover from its initial read.
++		 * If the line-by-line retry itself failed, do not publish partial
++		 * IDs or zero context-switch counters as a completed process. */
++		if( ferror(f) ) {
++			++pid_item;
++			fclose(f);
++			f = NULL;
++			continue;
++		}
++
+@@ -1764,0 +1784,4 @@ sg_get_linux_process_count(sg_process_count *process_count_buf) {
++		if( got < 0 ) {
++			/* Match the process-list stat reader: an I/O error is not EOF. */
++			continue;
++		}

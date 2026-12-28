@@ -499,6 +499,23 @@ allocation failures in the borrowed and owned process-list APIs.
 
 Local only; not submitted upstream.
 
+### 0030a-linux-proc-pid-read-errors.patch (2026-12-27)
+
+`src/libstatgrab/process_stats.c` — skip a Linux process when reading its
+`/proc/PID/stat` record actually fails, even if the returned prefix parses
+successfully. Applies to both the full list (stdio) and count-only (raw
+read) collectors. A failed `/proc/PID/status` line-by-line retry also skips
+the full row rather than treating missing or partial context-switch values
+as valid; a successful rewind/retry and clean EOF with absent optional
+counters retain their existing behavior. Count-only still ignores status
+and cmdline. The existing buffer limit and clean-EOF parsing are unchanged.
+
+Reproducer: `tests/c/proc-count.sh` injects EIO before stat data and after
+parseable fast-path and scanf records, during small and full-buffer status
+fallbacks, with rewind recovery, clean EOF and valid-process controls.
+
+Local only; not submitted upstream.
+
 ### 0031-meminfo-read-errors.patch (2026-12-25)
 
 `src/libstatgrab/memory_stats.c` and `swap_stats.c` — on Linux and Cygwin,
