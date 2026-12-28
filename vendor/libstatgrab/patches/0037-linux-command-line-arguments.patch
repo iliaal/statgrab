@@ -1,0 +1,28 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index 9f89a28..4f24bc2 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-28): Preserve Linux command-line arguments after single-byte or empty arguments.
+@@ -275 +276,14 @@ adjust_procname_cmndline(char *proctitle, size_t len) {
+-
++#if defined(LINUX)
++	/* Linux cmdline is a bounded NUL-separated argv, with possible empty
++	 * arguments and trailing NUL padding. Only the trailing NULs end the
++	 * title; an interior separator must not hide the arguments after it. */
++	char *end = proctitle + len;
++	char *p = proctitle;
++
++	while( end > proctitle && end[-1] == '\0' )
++		--end;
++	*end = '\0';
++	while( ( p = memchr(p, '\0', end - p) ) != NULL )
++		*p++ = ' ';
++	return proctitle;
++#else
+@@ -281,3 +294,0 @@ adjust_procname_cmndline(char *proctitle, size_t len) {
+-#elif defined(LINUX)
+-	/* Linux cmdline: plain NUL-separated argv, no leading pointer table */
+-	pt = p = proctitle;
+@@ -316,0 +328 @@ adjust_procname_cmndline(char *proctitle, size_t len) {
++#endif

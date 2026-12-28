@@ -6,6 +6,13 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- Bundled libstatgrab on Linux keeps command-line arguments following
+  single-byte or empty arguments in `proc_title` from `sg_process_stats()`
+  and `Statgrab::processes()`. Trailing NUL padding and the PHP title cap
+  are unchanged; external library builds are unaffected.
+
 ## [2.4.0] - 2026-12-28
 
 ### Added

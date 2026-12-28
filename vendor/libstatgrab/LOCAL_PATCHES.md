@@ -624,6 +624,19 @@ the fallback after array growth and verifies no partial allocations survive.
 
 Local only; not submitted upstream.
 
+### 0037-linux-command-line-arguments.patch (2026-12-28)
+
+`src/libstatgrab/process_stats.c` — join the bounded Linux command line
+without stopping at a single-byte argument or an empty argument.
+Interior NUL separators become spaces; trailing NUL padding is still
+omitted. Other platform layouts are unchanged.
+
+Reproducers: `tests/040-process-title-arguments.phpt` checks real Linux
+processes through both PHP APIs. `tests/c/cmdline-title.sh` also covers
+empty argv[0], unterminated data and all-NUL padding in the native reader.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
