@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-28): Preserve Linux command-line arguments after single-byte or empty arguments.
  * Local change (2026-12-27): Convert Linux RSS pages without an administrative-page adjustment.
  * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
  *
@@ -272,15 +273,25 @@ scan_proc_dir( const char *path_to_proc_dir ) {
 #if defined(KERN_PROC_ARGS) || defined(KERN_PROC_ARGV) || defined(KERN_PROCARGS2) || defined(AIX) || defined(LINUX)
 static char *
 adjust_procname_cmndline(char *proctitle, size_t len) {
+#if defined(LINUX)
+	/* Linux cmdline is a bounded NUL-separated argv, with possible empty
+	 * arguments and trailing NUL padding. Only the trailing NULs end the
+	 * title; an interior separator must not hide the arguments after it. */
+	char *end = proctitle + len;
+	char *p = proctitle;
 
+	while( end > proctitle && end[-1] == '\0' )
+		--end;
+	*end = '\0';
+	while( ( p = memchr(p, '\0', end - p) ) != NULL )
+		*p++ = ' ';
+	return proctitle;
+#else
 	char *p, *pt;
 
 	/* XXX OpenBSD prepends char *[] adressing the several embedded argv items */
 #if defined(DARWIN)
 	pt = p = proctitle + sizeof(int);;
-#elif defined(LINUX)
-	/* Linux cmdline: plain NUL-separated argv, no leading pointer table */
-	pt = p = proctitle;
 #else
 	if(len > sizeof(p))
 		memcpy(&p, proctitle, sizeof(p)); /* p = ((char **)(proctitle))[0], but without violating alignment rules */
@@ -314,6 +325,7 @@ adjust_procname_cmndline(char *proctitle, size_t len) {
 	}
 
 	return pt;
+#endif
 }
 #endif
 

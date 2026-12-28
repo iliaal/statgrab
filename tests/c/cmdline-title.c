@@ -194,6 +194,49 @@ int main(void)
 		       row->proctitle ? row->proctitle : "(null)", plain_title);
 		bad = 1;
 	}
+
+	/* Linux exposes NUL-separated argv, including empty arguments. A
+	 * nonterminated title may also be returned by a process that rewrites
+	 * its command line. Keep terminal NUL padding out of the title. */
+	static const struct {
+		const char *label, *bytes, *title;
+		size_t len;
+	} cases[] = {
+#define CASE(label, bytes, title) {label, bytes, title, sizeof(bytes) - 1}
+		CASE("one-byte argv0", "x\0after\0", "x after"),
+		CASE("one-byte argument", "worker\0x\0after\0", "worker x after"),
+		CASE("empty argument", "worker\0\0after\0", "worker  after"),
+		CASE("empty argv0", "\0after\0", " after"),
+		CASE("empty and short arguments", "worker\0\0x\0\0after\0", "worker  x  after"),
+		CASE("terminal padding", "worker\0x\0\0\0", "worker x"),
+		CASE("all padding", "\0\0\0", ""),
+		CASE("one byte without NUL", "x", "x"),
+		CASE("no terminal NUL", "worker\0x", "worker x"),
+		CASE("space and UTF-8", "worker\0a b\0\xc3\xa9\0", "worker a b \xc3\xa9"),
+#undef CASE
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		serve_bytes = (const unsigned char *)cases[i].bytes;
+		serve_len = cases[i].len;
+		row = find_self(cases[i].label, &count);
+		if (row == NULL || row->proctitle == NULL ||
+		    strcmp(row->proctitle, cases[i].title) != 0) {
+			printf("FAIL: %s: title \"%s\", want \"%s\"\n", cases[i].label,
+			       row && row->proctitle ? row->proctitle : "(null)", cases[i].title);
+			bad = 1;
+		}
+	}
+	serve_bytes = (const unsigned char *)"";
+	serve_len = 0;
+	row = find_self("empty cmdline", &count);
+	if (row == NULL || row->proctitle == NULL || row->process_name == NULL ||
+	    strlen(row->proctitle) != strlen(row->process_name) + 2 ||
+	    row->proctitle[0] != '[' ||
+	    strncmp(row->proctitle + 1, row->process_name, strlen(row->process_name)) != 0 ||
+	    row->proctitle[strlen(row->proctitle) - 1] != ']') {
+		printf("FAIL: empty cmdline must retain the bracketed process name\n");
+		bad = 1;
+	}
 	serving = 0;
 
 	sg_shutdown();
