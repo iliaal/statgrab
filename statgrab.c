@@ -216,6 +216,27 @@ static void php_sg_add_named_row(zval *return_value, const char *name, zval *row
 	}
 }
 
+/* Row schemas expand once for request-local keys and once for typed cells.
+ * Each builder supplies row, keys and field; row insertion remains local. */
+#define PHP_SG_ROW_KEY(name, kind, value) zend_string_init(#name, sizeof(#name) - 1, 0),
+#define PHP_SG_ROW_CELL(name, kind, value) do { \
+	zval cell; \
+	ZVAL_##kind(&cell, value); \
+	zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
+} while (0);
+
+static void php_sg_release_row_keys(zend_string **keys, size_t count)
+{
+	for (size_t i = 0; i < count; i++) {
+		zend_string_release(keys[i]);
+	}
+}
+
+#define PHP_SG_DISK_FIELDS(X) \
+	X(read, LONG, (zend_long) dst[i].read_bytes) \
+	X(written, LONG, (zend_long) dst[i].write_bytes) \
+	X(time_frame, LONG, (zend_long) dst[i].systime)
+
 static void php_sg_diskio(zval *return_value, int diff)
 {
 	size_t entries = 0;
@@ -234,27 +255,19 @@ static void php_sg_diskio(zval *return_value, int diff)
 		return;
 	}
 
-	/* All rows retain the same request-local field-name strings. */
-	zend_string *read_key = zend_string_init(ZEND_STRL("read"), 0);
-	zend_string *written_key = zend_string_init(ZEND_STRL("written"), 0);
-	zend_string *time_key = zend_string_init(ZEND_STRL("time_frame"), 0);
+	zend_string *keys[] = { PHP_SG_DISK_FIELDS(PHP_SG_ROW_KEY) };
 
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row, value;
+		zval row;
+		size_t field = 0;
 		array_init(&row);
-		ZVAL_LONG(&value, (zend_long) dst[i].read_bytes);
-		zend_hash_add_new(Z_ARRVAL(row), read_key, &value);
-		ZVAL_LONG(&value, (zend_long) dst[i].write_bytes);
-		zend_hash_add_new(Z_ARRVAL(row), written_key, &value);
-		ZVAL_LONG(&value, (zend_long) dst[i].systime);
-		zend_hash_add_new(Z_ARRVAL(row), time_key, &value);
+		PHP_SG_DISK_FIELDS(PHP_SG_ROW_CELL)
 
 		php_sg_add_named_row(return_value, dst[i].disk_name, &row);
 	}
-	zend_string_release(time_key);
-	zend_string_release(written_key);
-	zend_string_release(read_key);
+	php_sg_release_row_keys(keys, sizeof(keys) / sizeof(keys[0]));
 }
+#undef PHP_SG_DISK_FIELDS
 
 /* Keep filesystem field order and value types in one list. */
 #define PHP_SG_FS_FIELDS(X) \
@@ -302,27 +315,17 @@ static void php_sg_fs(zval *return_value)
 	}
 
 	/* Allocate each field name once; result rows retain their references. */
-#define PHP_SG_FS_KEY(name, kind, value) zend_string_init(#name, sizeof(#name) - 1, 0),
-	zend_string *keys[] = { PHP_SG_FS_FIELDS(PHP_SG_FS_KEY) };
-#undef PHP_SG_FS_KEY
+	zend_string *keys[] = { PHP_SG_FS_FIELDS(PHP_SG_ROW_KEY) };
 
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
 		const sg_fs_stats *mount = &fs[i];
 		size_t field = 0;
 		zval row;
 		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
-#define PHP_SG_FS_CELL(name, kind, value) do { \
-			zval cell; \
-			ZVAL_ ## kind(&cell, value); \
-			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
-		} while (0);
-		PHP_SG_FS_FIELDS(PHP_SG_FS_CELL)
-#undef PHP_SG_FS_CELL
+		PHP_SG_FS_FIELDS(PHP_SG_ROW_CELL)
 		add_next_index_zval(return_value, &row);
 	}
-	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-		zend_string_release(keys[i]);
-	}
+	php_sg_release_row_keys(keys, sizeof(keys) / sizeof(keys[0]));
 }
 #undef PHP_SG_FS_FIELDS
 
@@ -407,14 +410,14 @@ static void php_sg_swap(zval *return_value)
 }
 
 #define PHP_SG_NETWORK_FIELDS(X) \
-	X(sent, tx) \
-	X(received, rx) \
-	X(packets_received, ipackets) \
-	X(packets_transmitted, opackets) \
-	X(receive_errors, ierrors) \
-	X(transmit_errors, oerrors) \
-	X(collisions, collisions) \
-	X(time_frame, systime)
+	X(sent, LONG, (zend_long) ns[i].tx) \
+	X(received, LONG, (zend_long) ns[i].rx) \
+	X(packets_received, LONG, (zend_long) ns[i].ipackets) \
+	X(packets_transmitted, LONG, (zend_long) ns[i].opackets) \
+	X(receive_errors, LONG, (zend_long) ns[i].ierrors) \
+	X(transmit_errors, LONG, (zend_long) ns[i].oerrors) \
+	X(collisions, LONG, (zend_long) ns[i].collisions) \
+	X(time_frame, LONG, (zend_long) ns[i].systime)
 
 static void php_sg_network(zval *return_value, int diff)
 {
@@ -435,38 +438,29 @@ static void php_sg_network(zval *return_value, int diff)
 	}
 
 	/* All rows retain the same request-local field-name strings. */
-#define PHP_SG_NETWORK_KEY(name, member) zend_string_init(#name, sizeof(#name) - 1, 0),
-	zend_string *keys[] = { PHP_SG_NETWORK_FIELDS(PHP_SG_NETWORK_KEY) };
-#undef PHP_SG_NETWORK_KEY
+	zend_string *keys[] = { PHP_SG_NETWORK_FIELDS(PHP_SG_ROW_KEY) };
 
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row, cell;
+		zval row;
 		size_t field = 0;
 		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
-#define PHP_SG_NETWORK_VALUE(name, member) do { \
-			ZVAL_LONG(&cell, (zend_long) ns[i].member); \
-			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
-		} while (0);
-		PHP_SG_NETWORK_FIELDS(PHP_SG_NETWORK_VALUE)
-#undef PHP_SG_NETWORK_VALUE
+		PHP_SG_NETWORK_FIELDS(PHP_SG_ROW_CELL)
 
 		php_sg_add_named_row(return_value, ns[i].interface_name, &row);
 	}
 
-	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-		zend_string_release(keys[i]);
-	}
+	php_sg_release_row_keys(keys, sizeof(keys) / sizeof(keys[0]));
 }
 
 #undef PHP_SG_NETWORK_FIELDS
 
 #define PHP_SG_IFACE_FIELDS(X) \
 	/* Linux ethtool uses (__u32)-1 for unknown link speed. */ \
-	X(LONG, speed, ifs[i].speed == 0xFFFFFFFFULL ? 0 : (zend_long) ifs[i].speed) \
-	X(LONG, factor, (zend_long) ifs[i].factor) \
-	X(LONG, duplex, (zend_long) ifs[i].duplex) \
-	X(BOOL, active, ifs[i].up == SG_IFACE_UP) \
-	X(LONG, systime, (zend_long) ifs[i].systime)
+	X(speed, LONG, ifs[i].speed == 0xFFFFFFFFULL ? 0 : (zend_long) ifs[i].speed) \
+	X(factor, LONG, (zend_long) ifs[i].factor) \
+	X(duplex, LONG, (zend_long) ifs[i].duplex) \
+	X(active, BOOL, ifs[i].up == SG_IFACE_UP) \
+	X(systime, LONG, (zend_long) ifs[i].systime)
 
 static void php_sg_iface(zval *return_value)
 {
@@ -485,27 +479,18 @@ static void php_sg_iface(zval *return_value)
 	}
 
 	/* Each row retains the same request-local field-name strings. */
-#define PHP_SG_IFACE_KEY(type, name, value) zend_string_init(#name, sizeof(#name) - 1, 0),
-	zend_string *keys[] = { PHP_SG_IFACE_FIELDS(PHP_SG_IFACE_KEY) };
-#undef PHP_SG_IFACE_KEY
+	zend_string *keys[] = { PHP_SG_IFACE_FIELDS(PHP_SG_ROW_KEY) };
 
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row, cell;
+		zval row;
 		size_t field = 0;
 		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
-#define PHP_SG_IFACE_VALUE(type, name, value) do { \
-			ZVAL_##type(&cell, value); \
-			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
-		} while (0);
-		PHP_SG_IFACE_FIELDS(PHP_SG_IFACE_VALUE)
-#undef PHP_SG_IFACE_VALUE
+		PHP_SG_IFACE_FIELDS(PHP_SG_ROW_CELL)
 
 		php_sg_add_named_row(return_value, ifs[i].interface_name, &row);
 	}
 
-	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-		zend_string_release(keys[i]);
-	}
+	php_sg_release_row_keys(keys, sizeof(keys) / sizeof(keys[0]));
 }
 
 #undef PHP_SG_IFACE_FIELDS
@@ -621,9 +606,7 @@ static void php_sg_build_process_rows(zval *return_value, const sg_process_stats
 	}
 
 	/* Each result row retains the same request-local field-name strings. */
-#define PHP_SG_PROCESS_KEY(name, kind, value) zend_string_init(#name, sizeof(#name) - 1, 0),
-	zend_string *keys[] = { PHP_SG_PROCESS_FIELDS(PHP_SG_PROCESS_KEY) };
-#undef PHP_SG_PROCESS_KEY
+	zend_string *keys[] = { PHP_SG_PROCESS_FIELDS(PHP_SG_ROW_KEY) };
 
 	zend_string *recent_titles[PHP_SG_PROC_TITLE_CACHE_SIZE] = {NULL};
 	for (zend_long i = 0; i < limit && !PHP_SG_HAS_OOM(); i++) {
@@ -632,20 +615,12 @@ static void php_sg_build_process_rows(zval *return_value, const sg_process_stats
 		zval row;
 		array_init_size(&row, sizeof(keys) / sizeof(keys[0]));
 
-#define PHP_SG_PROCESS_VALUE(name, kind, value) do { \
-			zval cell; \
-			ZVAL_ ## kind(&cell, value); \
-			zend_hash_add_new(Z_ARRVAL(row), keys[field++], &cell); \
-		} while (0);
-		PHP_SG_PROCESS_FIELDS(PHP_SG_PROCESS_VALUE)
-#undef PHP_SG_PROCESS_VALUE
+		PHP_SG_PROCESS_FIELDS(PHP_SG_ROW_CELL)
 
 		add_next_index_zval(return_value, &row);
 	}
 
-	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-		zend_string_release(keys[i]);
-	}
+	php_sg_release_row_keys(keys, sizeof(keys) / sizeof(keys[0]));
 }
 
 #undef PHP_SG_PROCESS_FIELDS
@@ -745,6 +720,23 @@ static zend_string *php_sg_user_text(const char *text, zend_string *recent[2])
 	return recent[0];
 }
 
+/* record_id is binary; do not treat it as a NUL-terminated string. */
+static zend_string *php_sg_user_record_id(const sg_user_stats *user)
+{
+	return user->record_id && user->record_id_size > 0
+		? zend_string_init(user->record_id, user->record_id_size, 0)
+		: ZSTR_EMPTY_ALLOC();
+}
+
+#define PHP_SG_USER_FIELDS(X) \
+	X(login_name, STR, php_sg_user_text(us[i].login_name, recent_logins)) \
+	X(device, STRING, us[i].device ? us[i].device : "") \
+	X(hostname, STR, php_sg_user_text(us[i].hostname, recent_hosts)) \
+	X(pid, LONG, (zend_long) us[i].pid) \
+	X(login_time, LONG, (zend_long) us[i].login_time) \
+	X(systime, LONG, (zend_long) us[i].systime) \
+	X(record_id, STR, php_sg_user_record_id(&us[i]))
+
 static void php_sg_users(zval *return_value)
 {
 	size_t entries = 0;
@@ -761,50 +753,24 @@ static void php_sg_users(zval *return_value)
 		return;
 	}
 
-	/* Keep one copy of each field name for all login rows in this result. */
-	zend_string *keys[] = {
-		zend_string_init(ZEND_STRL("login_name"), 0),
-		zend_string_init(ZEND_STRL("device"), 0),
-		zend_string_init(ZEND_STRL("hostname"), 0),
-		zend_string_init(ZEND_STRL("pid"), 0),
-		zend_string_init(ZEND_STRL("login_time"), 0),
-		zend_string_init(ZEND_STRL("systime"), 0),
-		zend_string_init(ZEND_STRL("record_id"), 0),
-	};
+	zend_string *keys[] = { PHP_SG_USER_FIELDS(PHP_SG_ROW_KEY) };
 
 	zend_string *recent_logins[2] = {NULL, NULL};
 	zend_string *recent_hosts[2] = {NULL, NULL};
 
 	for (size_t i = 0; i < entries && !PHP_SG_HAS_OOM(); i++) {
-		zval row, cell;
+		zval row;
+		size_t field = 0;
 		array_init(&row);
-
-		ZVAL_STR(&cell, php_sg_user_text(us[i].login_name, recent_logins));
-		zend_hash_add_new(Z_ARRVAL(row), keys[0], &cell);
-		ZVAL_STRING(&cell, us[i].device ? us[i].device : "");
-		zend_hash_add_new(Z_ARRVAL(row), keys[1], &cell);
-		ZVAL_STR(&cell, php_sg_user_text(us[i].hostname, recent_hosts));
-		zend_hash_add_new(Z_ARRVAL(row), keys[2], &cell);
-		ZVAL_LONG(&cell, (zend_long) us[i].pid);
-		zend_hash_add_new(Z_ARRVAL(row), keys[3], &cell);
-		ZVAL_LONG(&cell, (zend_long) us[i].login_time);
-		zend_hash_add_new(Z_ARRVAL(row), keys[4], &cell);
-		ZVAL_LONG(&cell, (zend_long) us[i].systime);
-		zend_hash_add_new(Z_ARRVAL(row), keys[5], &cell);
-
-		/* record_id is binary. */
-		if (us[i].record_id && us[i].record_id_size > 0) {
-			ZVAL_STRINGL(&cell, us[i].record_id, us[i].record_id_size);
-		} else {
-			ZVAL_EMPTY_STRING(&cell);
-		}
-		zend_hash_add_new(Z_ARRVAL(row), keys[6], &cell);
+		PHP_SG_USER_FIELDS(PHP_SG_ROW_CELL)
 		add_next_index_zval(return_value, &row);
 	}
-	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-		zend_string_release(keys[i]);
-	}
+	php_sg_release_row_keys(keys, sizeof(keys) / sizeof(keys[0]));
 }
+
+#undef PHP_SG_USER_FIELDS
+#undef PHP_SG_ROW_KEY
+#undef PHP_SG_ROW_CELL
 
 static void php_sg_build_string_list(zval *return_value, char **list, size_t count)
 {
