@@ -1,0 +1,112 @@
+diff --git a/src/libstatgrab/memory_stats.c b/src/libstatgrab/memory_stats.c
+index 0788597..fd90b69 100644
+--- a/src/libstatgrab/memory_stats.c
++++ b/src/libstatgrab/memory_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-28): Publish complete meminfo samples only.
+@@ -95,0 +97,2 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
++	sg_mem_stats sample = {0};
++	unsigned seen = 0;
+@@ -222 +225 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+-	/* Decode only the rows this reader actually uses. */
++	/* Decode only the rows this reader actually uses, into a fresh sample. */
+@@ -225,7 +228,14 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+-
+-		if (strncmp(line_buf, MEM_TOTAL_PREFIX, sizeof(MEM_TOTAL_PREFIX) - 1) == 0)
+-			counter = &mem_stats_buf->total;
+-		else if (strncmp(line_buf, MEM_FREE_PREFIX, sizeof(MEM_FREE_PREFIX) - 1) == 0)
+-			counter = &mem_stats_buf->free;
+-		else if (strncmp(line_buf, MEM_CACHED_PREFIX, sizeof(MEM_CACHED_PREFIX) - 1) == 0)
+-			counter = &mem_stats_buf->cache;
++		unsigned bit;
++
++		if (strncmp(line_buf, MEM_TOTAL_PREFIX, sizeof(MEM_TOTAL_PREFIX) - 1) == 0) {
++			counter = &sample.total;
++			bit = 1;
++		}
++		else if (strncmp(line_buf, MEM_FREE_PREFIX, sizeof(MEM_FREE_PREFIX) - 1) == 0) {
++			counter = &sample.free;
++			bit = 2;
++		}
++		else if (strncmp(line_buf, MEM_CACHED_PREFIX, sizeof(MEM_CACHED_PREFIX) - 1) == 0) {
++			counter = &sample.cache;
++			bit = 4;
++		}
+@@ -235 +245 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+-		if (sscanf(line_buf, "%*s %lld kB", &value) == 1)
++		if (sscanf(line_buf, "%*s %lld kB", &value) == 1) {
+@@ -236,0 +247,2 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
++			seen |= bit;
++		}
+@@ -245 +257,9 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+-	mem_stats_buf->free += mem_stats_buf->cache;
++	fclose(f);
++#if defined(LINUX)
++	/* Linux supplies all three rows. Retain the Cygwin cache fallback. */
++	if (seen != 7) {
++#else
++	if ((seen & 3) != 3) {
++#endif
++		RETURN_WITH_SET_ERROR("mem", SG_ERROR_PARSE, "/proc/meminfo");
++	}
+@@ -247,3 +267,6 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+-	mem_stats_buf->total *= 1024;
+-	mem_stats_buf->free *= 1024;
+-	mem_stats_buf->cache *= 1024;
++	sample.free += sample.cache;
++	sample.total *= 1024;
++	sample.free *= 1024;
++	sample.cache *= 1024;
++	sample.used = sample.total - sample.free;
++	*mem_stats_buf = sample;
+@@ -255,3 +277,0 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
+-	fclose(f);
+-	mem_stats_buf->used = mem_stats_buf->total - mem_stats_buf->free;
+-
+diff --git a/src/libstatgrab/swap_stats.c b/src/libstatgrab/swap_stats.c
+index cf6cf23..67e45ea 100644
+--- a/src/libstatgrab/swap_stats.c
++++ b/src/libstatgrab/swap_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-28): Publish only distinct, complete swap counters.
+@@ -91 +92,2 @@ sg_get_swap_stats_int(sg_swap_stats *swap_stats_buf) {
+-	unsigned matches = 0;
++	unsigned seen = 0;
++	sg_swap_stats sample = {0};
+@@ -119,0 +122 @@ sg_get_swap_stats_int(sg_swap_stats *swap_stats_buf) {
++#if !defined(LINUX) && !defined(CYGWIN)
+@@ -122,0 +126 @@ sg_get_swap_stats_int(sg_swap_stats *swap_stats_buf) {
++#endif
+@@ -227,2 +231,2 @@ again:
+-	/* Decode only the rows this reader actually uses. */
+-	while( (matches < 2) && (fgets(line_buf, sizeof(line_buf), f) != NULL) ) {
++	/* Stop once both different counters have been read successfully. */
++	while ((seen != 3) && (fgets(line_buf, sizeof(line_buf), f) != NULL)) {
+@@ -229,0 +234 @@ again:
++		unsigned bit;
+@@ -231,4 +236,8 @@ again:
+-		if (strncmp(line_buf, "SwapTotal:", 10) == 0)
+-			counter = &swap_stats_buf->total;
+-		else if (strncmp(line_buf, "SwapFree:", 9) == 0)
+-			counter = &swap_stats_buf->free;
++		if (strncmp(line_buf, "SwapTotal:", 10) == 0) {
++			counter = &sample.total;
++			bit = 1;
++		}
++		else if (strncmp(line_buf, "SwapFree:", 9) == 0) {
++			counter = &sample.free;
++			bit = 2;
++		}
+@@ -240 +249 @@ again:
+-			++matches;
++			seen |= bit;
+@@ -252,2 +261,2 @@ again:
+-	if( matches < 2 ) {
+-		RETURN_WITH_SET_ERROR( "swap", SG_ERROR_PARSE, "/proc/meminfo" );
++	if (seen != 3) {
++		RETURN_WITH_SET_ERROR("swap", SG_ERROR_PARSE, "/proc/meminfo");
+@@ -256 +265,3 @@ again:
+-	swap_stats_buf->used = swap_stats_buf->total - swap_stats_buf->free;
++	sample.used = sample.total - sample.free;
++	*swap_stats_buf = sample;
++

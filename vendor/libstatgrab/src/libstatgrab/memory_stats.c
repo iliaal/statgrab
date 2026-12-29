@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-28): Publish complete meminfo samples only.
  * Local change (2026-12-25): Report meminfo read failures and preserve errno across close.
  * Local change (2026-12-09): select meminfo rows before scanning their values.
  * 
@@ -93,6 +94,8 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
 	char line_buf[LINE_BUF_SIZE];
 	long long value;
 	FILE *f;
+	sg_mem_stats sample = {0};
+	unsigned seen = 0;
 #elif defined(HAVE_HOST_STATISTICS) || defined(HAVE_HOST_STATISTICS64)
 # if defined(HAVE_HOST_STATISTICS64)
 	struct vm_statistics64 vm_stats;
@@ -219,21 +222,30 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
 #define MEM_FREE_PREFIX		"MemFree:"
 #define MEM_CACHED_PREFIX	"Cached:"
 
-	/* Decode only the rows this reader actually uses. */
+	/* Decode only the rows this reader actually uses, into a fresh sample. */
 	while (fgets(line_buf, sizeof(line_buf), f) != NULL) {
 		unsigned long long *counter;
+		unsigned bit;
 
-		if (strncmp(line_buf, MEM_TOTAL_PREFIX, sizeof(MEM_TOTAL_PREFIX) - 1) == 0)
-			counter = &mem_stats_buf->total;
-		else if (strncmp(line_buf, MEM_FREE_PREFIX, sizeof(MEM_FREE_PREFIX) - 1) == 0)
-			counter = &mem_stats_buf->free;
-		else if (strncmp(line_buf, MEM_CACHED_PREFIX, sizeof(MEM_CACHED_PREFIX) - 1) == 0)
-			counter = &mem_stats_buf->cache;
+		if (strncmp(line_buf, MEM_TOTAL_PREFIX, sizeof(MEM_TOTAL_PREFIX) - 1) == 0) {
+			counter = &sample.total;
+			bit = 1;
+		}
+		else if (strncmp(line_buf, MEM_FREE_PREFIX, sizeof(MEM_FREE_PREFIX) - 1) == 0) {
+			counter = &sample.free;
+			bit = 2;
+		}
+		else if (strncmp(line_buf, MEM_CACHED_PREFIX, sizeof(MEM_CACHED_PREFIX) - 1) == 0) {
+			counter = &sample.cache;
+			bit = 4;
+		}
 		else
 			continue;
 
-		if (sscanf(line_buf, "%*s %lld kB", &value) == 1)
+		if (sscanf(line_buf, "%*s %lld kB", &value) == 1) {
 			*counter = value;
+			seen |= bit;
+		}
 	}
 
 	if (ferror(f)) {
@@ -242,18 +254,26 @@ sg_get_mem_stats_int(sg_mem_stats *mem_stats_buf) {
 		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("mem", SG_ERROR_PARSE, read_error, "/proc/meminfo");
 	}
 
-	mem_stats_buf->free += mem_stats_buf->cache;
+	fclose(f);
+#if defined(LINUX)
+	/* Linux supplies all three rows. Retain the Cygwin cache fallback. */
+	if (seen != 7) {
+#else
+	if ((seen & 3) != 3) {
+#endif
+		RETURN_WITH_SET_ERROR("mem", SG_ERROR_PARSE, "/proc/meminfo");
+	}
 
-	mem_stats_buf->total *= 1024;
-	mem_stats_buf->free *= 1024;
-	mem_stats_buf->cache *= 1024;
+	sample.free += sample.cache;
+	sample.total *= 1024;
+	sample.free *= 1024;
+	sample.cache *= 1024;
+	sample.used = sample.total - sample.free;
+	*mem_stats_buf = sample;
 
 #undef MEM_TOTAL_PREFIX
 #undef MEM_FREE_PREFIX
 #undef MEM_CACHED_PREFIX
-
-	fclose(f);
-	mem_stats_buf->used = mem_stats_buf->total - mem_stats_buf->free;
 
 #elif defined(HAVE_STRUCT_UVMEXP_SYSCTL) && defined(VM_UVMEXP2)
 	mib[0] = CTL_VM;

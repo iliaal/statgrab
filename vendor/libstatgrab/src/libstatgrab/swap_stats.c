@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-28): Publish only distinct, complete swap counters.
  * Local change (2026-12-25): Report meminfo read failures and preserve errno across close.
  * Local change (2026-12-09): select meminfo rows before scanning their values.
  * 
@@ -88,7 +89,8 @@ sg_get_swap_stats_int(sg_swap_stats *swap_stats_buf) {
 #define LINE_BUF_SIZE 256
 	char line_buf[LINE_BUF_SIZE];
 	unsigned long long value;
-	unsigned matches = 0;
+	unsigned seen = 0;
+	sg_swap_stats sample = {0};
 #elif defined(HAVE_STRUCT_XSWDEV)
 	struct xswdev xsw;
 	struct xswdev *xswbuf = NULL, *xswptr = NULL;
@@ -117,9 +119,11 @@ sg_get_swap_stats_int(sg_swap_stats *swap_stats_buf) {
 	MEMORYSTATUSEX memstats;
 #endif
 
+#if !defined(LINUX) && !defined(CYGWIN)
 	swap_stats_buf->total = 0;
 	swap_stats_buf->used = 0;
 	swap_stats_buf->free = 0;
+#endif
 
 #ifdef HPUX
 	for(;;) {
@@ -224,20 +228,25 @@ again:
 		RETURN_WITH_SET_ERROR_WITH_ERRNO("swap", SG_ERROR_OPEN, "/proc/meminfo");
 	}
 
-	/* Decode only the rows this reader actually uses. */
-	while( (matches < 2) && (fgets(line_buf, sizeof(line_buf), f) != NULL) ) {
+	/* Stop once both different counters have been read successfully. */
+	while ((seen != 3) && (fgets(line_buf, sizeof(line_buf), f) != NULL)) {
 		unsigned long long *counter;
+		unsigned bit;
 
-		if (strncmp(line_buf, "SwapTotal:", 10) == 0)
-			counter = &swap_stats_buf->total;
-		else if (strncmp(line_buf, "SwapFree:", 9) == 0)
-			counter = &swap_stats_buf->free;
+		if (strncmp(line_buf, "SwapTotal:", 10) == 0) {
+			counter = &sample.total;
+			bit = 1;
+		}
+		else if (strncmp(line_buf, "SwapFree:", 9) == 0) {
+			counter = &sample.free;
+			bit = 2;
+		}
 		else
 			continue;
 
 		if (sscanf(line_buf, "%*s %llu kB", &value) == 1) {
 			*counter = value * 1024;
-			++matches;
+			seen |= bit;
 		}
 	}
 
@@ -249,11 +258,13 @@ again:
 
 	fclose(f);
 
-	if( matches < 2 ) {
-		RETURN_WITH_SET_ERROR( "swap", SG_ERROR_PARSE, "/proc/meminfo" );
+	if (seen != 3) {
+		RETURN_WITH_SET_ERROR("swap", SG_ERROR_PARSE, "/proc/meminfo");
 	}
 
-	swap_stats_buf->used = swap_stats_buf->total - swap_stats_buf->free;
+	sample.used = sample.total - sample.free;
+	*swap_stats_buf = sample;
+
 #elif defined(HAVE_STRUCT_XSWDEV)
 	mibsize = 2;
 	if( swapinfo_array ) {

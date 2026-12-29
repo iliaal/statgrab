@@ -8,6 +8,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux/Cygwin rejects incomplete memory and swap
+  samples from `/proc/meminfo` rather than publishing stale or missing counters.
+  Repeated swap keys do not satisfy both required counters, and failed reads
+  preserve the previous sample. Linux requires the Cached row; Cygwin
+  retains the optional cache fallback. External library builds are unchanged.
 - Bundled libstatgrab on Linux keeps command-line arguments following
   single-byte or empty arguments in `proc_title` from `sg_process_stats()`
   and `Statgrab::processes()`. Trailing NUL padding and the PHP title cap
