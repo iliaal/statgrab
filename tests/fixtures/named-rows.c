@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <statgrab.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 /* Some PHP builds dlopen extensions with RTLD_DEEPBIND, which otherwise
  * bypasses preloaded stat suppliers. Disable it only in this test process. */
@@ -74,6 +75,39 @@ sg_network_iface_stats *sg_get_network_iface_stats(size_t *entries)
         rows[i].duplex = (sg_iface_duplex)(i % 3);
         rows[i].up = i % 2 == 0 ? SG_IFACE_UP : SG_IFACE_DOWN;
         rows[i].systime = 1700 + i;
+    }
+    *entries = ROWS;
+    return rows;
+}
+
+sg_fs_stats *sg_get_fs_stats(size_t *entries)
+{
+    static sg_fs_stats rows[ROWS];
+    if (getenv("STATGRAB_EMPTY_FS_ROWS")) {
+        *entries = 0;
+        return rows;
+    }
+    for (size_t i = 0; i < ROWS; i++) {
+        rows[i].device_name = i == 0 ? NULL : "/dev/sda";
+        rows[i].device_canonical = i == 1 ? NULL : "/dev/disk/by-id/demo";
+        rows[i].fs_type = i == 2 ? NULL : "ext4";
+        rows[i].mnt_point = i == 3 ? NULL : "/mnt/demo";
+        rows[i].device_type = sg_fs_regular;
+        rows[i].size = 100 + i;
+        rows[i].used = 200 + i;
+        rows[i].free = 300 + i;
+        rows[i].avail = 400 + i;
+        rows[i].total_inodes = 500 + i;
+        rows[i].used_inodes = 600 + i;
+        rows[i].free_inodes = 700 + i;
+        rows[i].avail_inodes = 800 + i;
+        rows[i].io_size = 900 + i;
+        rows[i].block_size = 1000 + i;
+        rows[i].total_blocks = 1100 + i;
+        rows[i].free_blocks = 1200 + i;
+        rows[i].used_blocks = 1300 + i;
+        rows[i].avail_blocks = 1400 + i;
+        rows[i].systime = 1500 + i;
     }
     *entries = ROWS;
     return rows;

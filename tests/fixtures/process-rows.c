@@ -43,8 +43,24 @@ sg_process_stats *sg_get_process_stats_r(size_t *entries)
         process_rows[i].process_name = "worker";
         process_rows[i].proctitle = titles[i];
         process_rows[i].pid = (pid_t)(1000 + i);
-        process_rows[i].start_time = 1700000000;
-        process_rows[i].systime = 1700001000;
+        process_rows[i].parent = (pid_t)(2000 + i);
+        process_rows[i].pgid = (pid_t)(3000 + i);
+        process_rows[i].sessid = (pid_t)(4000 + i);
+        process_rows[i].uid = (uid_t)(5000 + i);
+        process_rows[i].gid = (gid_t)(6000 + i);
+        process_rows[i].euid = (uid_t)(7000 + i);
+        process_rows[i].egid = (gid_t)(8000 + i);
+        process_rows[i].proc_size = 9000 + i;
+        process_rows[i].proc_resident = 10000 + i;
+        process_rows[i].start_time = 1700000000 + i;
+        process_rows[i].time_spent = 12000 + i;
+        process_rows[i].cpu_percent = i + 0.25;
+        process_rows[i].nice = -10 + (int)(i % 20);
+        process_rows[i].state = (sg_process_state)(i % 5);
+        process_rows[i].context_switches = 13000 + i;
+        process_rows[i].voluntary_context_switches = 14000 + i;
+        process_rows[i].involuntary_context_switches = 15000 + i;
+        process_rows[i].systime = 1700001000 + i;
     }
     if (edges) {
         char *edge_titles[] = {NULL, "", "prefix A", "prefix B", "prefix ", "prefix A", capped_a, capped_b};

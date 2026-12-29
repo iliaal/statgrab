@@ -24,6 +24,20 @@ foreach (['sg_process_stats', [$sg, 'processes']] as $call) {
         $expected = array_map(static fn($i) => title($i % $groups), range(0, 47));
         check(array_column($rows, 'proc_title') === $expected, 'incorrect title bytes');
         check(array_column($rows, 'pid') === range(1000, 1047), 'incorrect row order');
+        $expectedRows = array_map(static fn(int $i): array => [
+            'process_name' => 'worker',
+            'proc_title' => title($i % $groups),
+            'pid' => 1000 + $i, 'parent_pid' => 2000 + $i, 'leader_pid' => 3000 + $i,
+            'session_id' => 4000 + $i, 'uid' => 5000 + $i, 'gid' => 6000 + $i,
+            'euid' => 7000 + $i, 'egid' => 8000 + $i, 'size' => 9000 + $i,
+            'size_in_mem' => 10000 + $i, 'start_time' => 1700000000 + $i,
+            'time_spent' => 12000 + $i, 'cpu_percent' => $i + 0.25,
+            'nice' => -10 + ($i % 20), 'state' => $i % 5,
+            'context_switches' => 13000 + $i, 'voluntary_context_switches' => 14000 + $i,
+            'involuntary_context_switches' => 15000 + $i, 'systime' => 1700001000 + $i,
+        ], range(0, 47));
+        check($rows === $expectedRows, 'incorrect process field values, types or order');
+        unset($expectedRows);
 
         // Exact capacity boundary: four recurring titles share the first
         // title across 12 rows; five distinct cycling titles do not share.

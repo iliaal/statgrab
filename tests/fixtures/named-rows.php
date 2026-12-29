@@ -102,3 +102,45 @@ foreach ($heldIfaces as $rows) {
     }
 }
 echo "PASS: all ten disk/network/interface entry points preserve named rows\n";
+
+putenv("STATGRAB_EMPTY_FS_ROWS");
+$fsExpected = array_map(
+    static fn(int $i): array => [
+        'device_name' => $i === 0 ? '' : '/dev/sda',
+        'device_canonical' => $i === 1 ? '' : '/dev/disk/by-id/demo',
+        'fs_type' => $i === 2 ? '' : 'ext4',
+        'mnt_point' => $i === 3 ? '' : '/mnt/demo',
+        'device_type' => 1,
+        'size' => 100 + $i, 'used' => 200 + $i, 'free' => 300 + $i, 'avail' => 400 + $i,
+        'total_inodes' => 500 + $i, 'used_inodes' => 600 + $i,
+        'free_inodes' => 700 + $i, 'avail_inodes' => 800 + $i,
+        'io_size' => 900 + $i, 'block_size' => 1000 + $i, 'total_blocks' => 1100 + $i,
+        'free_blocks' => 1200 + $i, 'used_blocks' => 1300 + $i, 'avail_blocks' => 1400 + $i,
+        'systime' => 1500 + $i,
+    ],
+    $indices
+);
+foreach (['sg_fs_stats', [$sg, 'filesystems']] as $call) {
+    $rows = $call();
+    if ($rows !== $fsExpected) {
+        throw new RuntimeException('Incorrect filesystem field values, types or order');
+    }
+    $probe = $call();
+    $key = array_key_first($probe[0]);
+    $fullRefcount = $fieldRefcount($key);
+    $probe = [$probe[0]];
+    if ($fieldRefcount($key) >= $fullRefcount) {
+        throw new RuntimeException('Filesystem field names were not shared');
+    }
+    putenv('STATGRAB_EMPTY_FS_ROWS=1');
+    if ($call() !== [] || $rows !== $fsExpected) {
+        throw new RuntimeException('Empty filesystem poll changed retained results');
+    }
+    putenv('STATGRAB_EMPTY_FS_ROWS');
+    $probe = $call();
+    $probe[0]['size'] = -1;
+    if ($rows !== $fsExpected || $call() !== $fsExpected) {
+        throw new RuntimeException('Filesystem row edit escaped');
+    }
+}
+echo "PASS: filesystem rows preserve field values and retained snapshots\n";
