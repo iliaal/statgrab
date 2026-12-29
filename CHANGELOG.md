@@ -8,6 +8,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab closes mount-table resources and frees temporary rows
+  on filesystem sample allocation failure. Failed result copies make
+  `sg_fs_stats()` and `Statgrab::filesystems()` return false instead of
+  incomplete rows; external library builds are unchanged.
 - Bundled libstatgrab on Linux/Cygwin rejects incomplete memory and swap
   samples from `/proc/meminfo` rather than publishing stale or missing counters.
   Repeated swap keys do not satisfy both required counters, and failed reads

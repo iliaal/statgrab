@@ -1,0 +1,27 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 646c865..dc6cc58 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-29): close mount streams and discard failed filesystem result copies.
+@@ -1080,0 +1082 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
++			VECTOR_UPDATE_ERROR_CLEANUP
+@@ -1097,0 +1100 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
++				VECTOR_UPDATE_ERROR_CLEANUP
+@@ -1303 +1306 @@ sg_get_fs_stats_int(sg_vector **fs_stats_vector_ptr){
+-#define VECTOR_UPDATE_ERROR_CLEANUP
++#define VECTOR_UPDATE_ERROR_CLEANUP sg_vector_free(tmp);
+@@ -1314 +1317,8 @@ sg_get_fs_stats_int(sg_vector **fs_stats_vector_ptr){
+-		sg_fs_stats_item_copy(item+i, items+j);
++		err = sg_fs_stats_item_copy(item+i, items+j);
++		if( SG_ERROR_NONE != err ) {
++			/* Never publish or diff partially copied filesystem rows. */
++			sg_vector_free(tmp);
++			sg_vector_free(*fs_stats_vector_ptr);
++			*fs_stats_vector_ptr = NULL;
++			return err;
++		}
+@@ -1324,0 +1335,3 @@ sg_get_fs_stats_int(sg_vector **fs_stats_vector_ptr){
++#undef VECTOR_UPDATE_ERROR_CLEANUP
++#define VECTOR_UPDATE_ERROR_CLEANUP
++

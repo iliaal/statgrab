@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-29): close mount streams and discard failed filesystem result copies.
  * Local change (2026-12-28): use the built-in filter after interrupted Linux filesystem discovery.
  * Local change (2026-12-27): keep the complete Linux filesystem name token.
  * Local change (2026-12-26): reject incomplete Linux diskstats streams on read error.
@@ -1078,6 +1079,7 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 		    ( ( upderr = sg_update_string( &fs_ptr[num_fs].device_canonical, SG_FS_DEVNAME ) ) != SG_ERROR_NONE ) ||
 		    ( ( upderr = sg_update_string( &fs_ptr[num_fs].fs_type, SG_FS_FSTYPENAME ) ) != SG_ERROR_NONE ) ||
 		    ( ( upderr = sg_update_string( &fs_ptr[num_fs].mnt_point, SG_FS_MOUNTP ) ) != SG_ERROR_NONE ) ) {
+			VECTOR_UPDATE_ERROR_CLEANUP
 			RETURN_FROM_PREVIOUS_ERROR( "disk", upderr );
 		}
 
@@ -1095,6 +1097,7 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 				break;
 			}
 			if( ( upderr = sg_lupdate_string( &fs_ptr[num_fs].device_canonical, lnktgt, sizeof(lnktgt) ) ) != SG_ERROR_NONE ) {
+				VECTOR_UPDATE_ERROR_CLEANUP
 				RETURN_FROM_PREVIOUS_ERROR( "disk", upderr );
 			}
 		}
@@ -1300,7 +1303,7 @@ sg_get_fs_stats_int(sg_vector **fs_stats_vector_ptr){
 	}
 
 #undef VECTOR_UPDATE_ERROR_CLEANUP
-#define VECTOR_UPDATE_ERROR_CLEANUP
+#define VECTOR_UPDATE_ERROR_CLEANUP sg_vector_free(tmp);
 
 	VECTOR_UPDATE(fs_stats_vector_ptr, n, items, sg_fs_stats);
 
@@ -1311,7 +1314,14 @@ sg_get_fs_stats_int(sg_vector **fs_stats_vector_ptr){
 		BIT_SCAN_FWD(valid, i);
 		if( i >= VECTOR_ITEM_COUNT(tmp) ) /* shouldn't happen ?! */
 			break;
-		sg_fs_stats_item_copy(item+i, items+j);
+		err = sg_fs_stats_item_copy(item+i, items+j);
+		if( SG_ERROR_NONE != err ) {
+			/* Never publish or diff partially copied filesystem rows. */
+			sg_vector_free(tmp);
+			sg_vector_free(*fs_stats_vector_ptr);
+			*fs_stats_vector_ptr = NULL;
+			return err;
+		}
 	}
 
 	/* XXX shouldn't fail !? */
@@ -1321,6 +1331,9 @@ sg_get_fs_stats_int(sg_vector **fs_stats_vector_ptr){
 
 	return err;
 }
+
+#undef VECTOR_UPDATE_ERROR_CLEANUP
+#define VECTOR_UPDATE_ERROR_CLEANUP
 
 MULTI_COMP_ACCESS(sg_get_fs_stats,disk,fs,SG_FS_STAT_NOW_IDX)
 MULTI_COMP_DIFF(sg_get_fs_stats_diff,sg_get_fs_stats,disk,fs,SG_FS_STAT_DIFF_IDX,SG_FS_STAT_NOW_IDX)
