@@ -10,11 +10,12 @@
 #include <statgrab.h>
 
 #define TOTAL 40
+#define ROWS(a) (sizeof(a) / sizeof((a)[0]))
 
 static const int survivors[] = { 0, 10, 33, 38, 39 };
 #define SURVIVORS (sizeof(survivors) / sizeof(survivors[0]))
 
-static char proc_net_dev[65536];
+static char proc_net_dev[65536], proc_diskstats[65536];
 static int serving;
 
 FILE *__real_fopen(const char *path, const char *mode);
@@ -23,6 +24,9 @@ FILE *__wrap_fopen(const char *path, const char *mode)
 {
 	if (serving && strcmp(path, "/proc/net/dev") == 0) {
 		return fmemopen(proc_net_dev, strlen(proc_net_dev), "r");
+	}
+	if (serving && strcmp(path, "/proc/diskstats") == 0) {
+		return fmemopen(proc_diskstats, strlen(proc_diskstats), "r");
 	}
 	return __real_fopen(path, mode);
 }
@@ -79,10 +83,14 @@ static void serve(enum serve_set set, unsigned long long bump)
 static void serve_rows(const char *const names[], const unsigned long long rx[], size_t rows)
 {
 	size_t off = (size_t)snprintf(proc_net_dev, sizeof(proc_net_dev), "heading\nheading\n");
+	size_t disk_off = 0;
+	proc_diskstats[0] = '\0';
 
 	for (size_t i = 0; i < rows; i++) {
 		off += (size_t)snprintf(proc_net_dev + off, sizeof(proc_net_dev) - off,
 			"%s: %llu 10 0 0 0 0 0 0 %llu 10 0 0 0 0 0 0\n", names[i], rx[i], rx[i]);
+		disk_off += (size_t)snprintf(proc_diskstats + disk_off, sizeof(proc_diskstats) - disk_off,
+			"253 %zu %s 10 0 %llu 0 10 0 %llu 0 0 0 0\n", i, names[i], rx[i], rx[i]);
 	}
 	serving = 1;
 }
@@ -109,6 +117,79 @@ static int check_rows(const char *tag, const char *const last_names[], const uns
 			printf("FAIL: %s row %zu %s rx=%llu tx=%llu, want %s %llu\n", tag, i,
 			       s[i].interface_name, s[i].rx, s[i].tx, names[i], want[i]);
 			bad = 1;
+		}
+	}
+	return bad;
+}
+
+/* Both native diff APIs must pair the earliest still-unmatched row. The
+ * same vector helper is also used by disk counters and filesystem stats. */
+static int check_matrix(void)
+{
+	char identifiers[140][16];
+	const char *before[129], *after[129];
+	unsigned long long last[129], now[129], want[129];
+	int bad = 0;
+	for (size_t i = 0; i < ROWS(identifiers); ++i)
+		snprintf(identifiers[i], sizeof(identifiers[i]), "if%zu", i);
+	for (size_t len = 1; len <= 129; ++len) {
+		for (int shape = 0; shape < 6; ++shape) {
+			unsigned char used[129] = {0};
+			for (size_t i = 0; i < len; ++i) {
+				before[i] = identifiers[shape == 3 || shape == 4 ? i % 5 : i];
+				last[i] = 1000 + i * 7;
+				now[i] = 100000 + i;
+			}
+			for (size_t i = 0; i < len; ++i) {
+				size_t j = shape == 1 ? len - 1 - i : shape == 2 || shape == 3 ? (i + 1) % len : i;
+				after[i] = shape == 4 && i % 7 == 0 ? identifiers[139] :
+					shape == 5 && i == 0 ? identifiers[139] : before[j];
+				want[i] = now[i];
+				for (size_t k = 0; k < len; ++k) {
+					if (!used[k] && strcmp(before[k], after[i]) == 0) {
+						used[k] = 1;
+						want[i] -= last[k];
+						break;
+					}
+				}
+			}
+			bad |= check_rows("matching matrix", before, last, len, after, now, want, len);
+			size_t n = 0;
+			serve_rows(before, last, len);
+			sg_network_io_stats *net_last = sg_get_network_io_stats_r(&n);
+			if (!net_last || n != len)
+				return 1;
+			sg_disk_io_stats *disk_last = sg_get_disk_io_stats_r(&n);
+			if (!disk_last || n != len || !sg_get_disk_io_stats(&n) || n != len)
+				return 1;
+			serve_rows(after, now, len);
+			sg_network_io_stats *net_now = sg_get_network_io_stats_r(&n);
+			if (!net_now || n != len)
+				return 1;
+			sg_disk_io_stats *disk_now = sg_get_disk_io_stats_r(&n);
+			if (!disk_now || n != len)
+				return 1;
+			sg_network_io_stats *net_diff = sg_get_network_io_stats_diff_between(net_now, net_last, &n);
+			if (!net_diff || n != len)
+				return 1;
+			sg_disk_io_stats *disk_diff = sg_get_disk_io_stats_diff_between(disk_now, disk_last, &n);
+			if (!disk_diff || n != len)
+				return 1;
+			sg_disk_io_stats *disk_borrowed = sg_get_disk_io_stats_diff(&n);
+			if (!disk_borrowed || n != len)
+				return 1;
+			for (size_t i = 0; i < len; ++i) {
+				if (strcmp(net_diff[i].interface_name, after[i]) || net_diff[i].rx != want[i] ||
+				    net_diff[i].tx != want[i] || strcmp(disk_diff[i].disk_name, after[i]) ||
+				    strcmp(disk_borrowed[i].disk_name, after[i]) || disk_diff[i].read_bytes != want[i] * 512 ||
+				    disk_diff[i].write_bytes != want[i] * 512 || disk_borrowed[i].read_bytes != want[i] * 512 ||
+				    disk_borrowed[i].write_bytes != want[i] * 512) {
+					fprintf(stderr, "FAIL: matching matrix len=%zu shape=%d row=%zu\n", len, shape, i);
+					bad = 1;
+				}
+			}
+			sg_free_stats_buf(net_last); sg_free_stats_buf(net_now); sg_free_stats_buf(net_diff);
+			sg_free_stats_buf(disk_last); sg_free_stats_buf(disk_now); sg_free_stats_buf(disk_diff);
 		}
 	}
 	return bad;
@@ -194,7 +275,6 @@ int main(void)
 	s = sg_get_network_io_stats_diff(&n);
 	bad |= check("one-item diff", s, n, 1, 5);
 
-#define ROWS(a) (sizeof(a) / sizeof((a)[0]))
 	{
 		/* The nth row of a repeated name pairs with its nth last row. */
 		static const char *const twice[] = { "if0", "if0", "if1" };
@@ -236,6 +316,7 @@ int main(void)
 				  sizeof(long) == 4 ? wrapped : restarted, ROWS(names));
 	}
 
+	bad |= check_matrix();
 	sg_shutdown();
 
 	if (!bad) {

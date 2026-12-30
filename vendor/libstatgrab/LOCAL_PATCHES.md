@@ -672,6 +672,21 @@ and deterministic valid rows including excluded and vanished mounts.
 
 Local only; not submitted upstream.
 
+### 0040-vector-diff-skip-matched-prefix.patch (2026-12-30)
+
+`src/libstatgrab/vector.c` — maintain the first unmatched index when
+searching the previous sample. Stable-order diffs walk the consumed bitmap
+linearly instead of revisiting its entire prefix for every row; when rows
+are reordered, added or removed, the search still picks the earliest
+unmatched equal row. Duplicate pairing and output order are unaffected.
+
+Reproducers: `tests/c/diff-shrink.sh` compares borrowed and owned-between
+network and disk diffs with a naive matching oracle across stable, reordered,
+duplicate and new-name input shapes. `tests/c/fs-result-alloc.sh` also
+checks native filesystem diffs and owned-between results.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

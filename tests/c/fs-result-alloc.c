@@ -183,6 +183,17 @@ int main(int argc, char **argv)
     ok &= check_rows(rows, entries, owned == 2 && !fault) && sg_get_error() == SG_ERROR_NONE;
     if (owned == 1 && rows)
         sg_free_stats_buf(rows);
+    if (!fault && owned == 2) {
+        sg_fs_stats *last = sg_get_fs_stats_r(&entries);
+        ok &= check_rows(last, entries, 0);
+        sg_fs_stats *now = sg_get_fs_stats_r(&entries);
+        ok &= check_rows(now, entries, 0);
+        sg_fs_stats *between = last && now ? sg_get_fs_stats_diff_between(now, last, &entries) : NULL;
+        ok &= check_rows(between, entries, 1);
+        sg_free_stats_buf(last);
+        sg_free_stats_buf(now);
+        sg_free_stats_buf(between);
+    }
     sg_shutdown();
     int leaks = 0;
     for (int i = 0; i < 512; ++i)
