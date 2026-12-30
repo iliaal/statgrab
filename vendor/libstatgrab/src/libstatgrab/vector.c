@@ -20,6 +20,7 @@
  * License along with this library; if not, see <https://www.gnu.org/licenses/>.
  *
  * Local change (2026-12-21): match one last item per diff item.
+ * Local change (2026-12-30): skip the consumed prefix during diff matching.
  */
 
 #include "tools.h"
@@ -345,7 +346,7 @@ sg_vector_compute_diff(sg_vector **dest_vector_ptr, const sg_vector *cur_vector,
 		if( last_vector &&
 		    ( SG_ERROR_NONE == sg_prove_vector(last_vector) ) &&
 		    ( SG_ERROR_NONE == sg_prove_vector_compat(cur_vector, last_vector ) ) ) {
-			size_t i, item_size = last_vector->info.item_size;
+			size_t i, first_unmatched = 0, item_size = last_vector->info.item_size;
 			/* indexed by j, i.e. over last_vector's items */
 			unsigned matched[(last_vector->used_count / (8 * sizeof(unsigned))) + 1];
 
@@ -356,12 +357,20 @@ sg_vector_compute_diff(sg_vector **dest_vector_ptr, const sg_vector *cur_vector,
 
 			for( i = 0; i < (*dest_vector_ptr)->used_count; ++i ) {
 				size_t j;
-				for( j = 0; j < last_vector->used_count; ++j ) {
+				/* The consumed prefix cannot match any later row. */
+				for( j = first_unmatched; j < last_vector->used_count; ++j ) {
 					if( BIT_ISSET(matched, j) ) /* already matched? */
 						continue;
 
 					if (last_vector->info.compare_fn(last + j * item_size, diff + i * item_size) == 0) {
 						BIT_SET(matched, j);
+						if( j == first_unmatched ) {
+							/* Advance over the contiguous matched prefix, including
+							 * rows consumed out of order. Never skip an unmatched row. */
+							do {
+								++first_unmatched;
+							} while( first_unmatched < last_vector->used_count && BIT_ISSET(matched, first_unmatched) );
+						}
 						last_vector->info.compute_diff_fn(last + j * item_size, diff + i * item_size);
 						/* Leave another last item of this name for the next one. */
 						break;

@@ -6,6 +6,16 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Performance
+
+- Bundled libstatgrab skips already-matched leading rows when matching network,
+  disk and filesystem counter diffs, preserving first-unmatched duplicate
+  pairing. On a synthetic Linux host with 1,024 stable-order veth interfaces
+  or device-mapper disks, the PHP diff APIs used 63.5% and 69.5% less CPU,
+  respectively (median paired reductions over 400 polls per process, seven
+  alternating pairs, PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). Eight-row controls showed no reliable change. External builds
+  are unchanged.
+
 ### Fixed
 
 - Bundled libstatgrab closes mount-table resources and frees temporary rows
