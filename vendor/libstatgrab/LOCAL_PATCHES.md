@@ -655,6 +655,23 @@ inputs are synthetic procfs readings, not claimed kernel-originated failures.
 
 Local only; not submitted upstream.
 
+### 0039-filesystem-result-allocation-errors.patch (2026-12-29)
+
+`src/libstatgrab/disk_stats.c` — release mount-table resources on
+allocation errors while copying names and resolving symbolic links.
+Free the temporary collection if allocating the final result vector
+fails. If a row copy fails, discard both vectors and propagate the
+original allocation error instead of publishing an incomplete row or
+using it for a subsequent native diff.
+
+Reproducer: `tests/c/fs-result-alloc.sh` injects failures during
+collection, output-vector resize, and each copied string in the first
+two published rows. It checks borrowed and owned samples, native
+diffs, preserved ENOMEM, closed streams, allocation ownership, recovery,
+and deterministic valid rows including excluded and vanished mounts.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
