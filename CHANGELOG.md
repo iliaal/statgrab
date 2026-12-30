@@ -21,6 +21,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
   single-byte or empty arguments in `proc_title` from `sg_process_stats()`
   and `Statgrab::processes()`. Trailing NUL padding and the PHP title cap
   are unchanged; external library builds are unaffected.
+- Bundled libstatgrab on Linux discards incomplete disk I/O samples when
+  allocating a device name fails. `sg_diskio_stats()` and
+  `sg_diskio_stats_diff()` (including `Statgrab::disks()`) return false on
+  the failure, and the next diff starts with fresh totals instead of
+  crashing. External library builds are unchanged.
 
 ## [2.4.0] - 2026-12-28
 

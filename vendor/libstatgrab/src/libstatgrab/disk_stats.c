@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-30): discard Linux diskstats samples after failed name allocation.
  * Local change (2026-12-29): close mount streams and discard failed filesystem result copies.
  * Local change (2026-12-28): use the built-in filter after interrupted Linux filesystem discovery.
  * Local change (2026-12-27): keep the complete Linux filesystem name token.
@@ -2002,6 +2003,9 @@ sg_get_disk_io_stats_int( sg_vector **disk_io_stats_vector_ptr ) {
 		VECTOR_UPDATE(disk_io_stats_vector_ptr, num_diskio + 1, disk_io_stats, sg_disk_io_stats);
 
 		if( sg_update_string(&disk_io_stats[num_diskio].disk_name, name) != SG_ERROR_NONE ) {
+			/* A partial sample (including a NULL name) cannot be a diff baseline. */
+			sg_vector_free(*disk_io_stats_vector_ptr);
+			*disk_io_stats_vector_ptr = NULL;
 			fclose(f);
 			RETURN_FROM_PREVIOUS_ERROR( "disk", sg_get_error() );
 		}
