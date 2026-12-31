@@ -22,6 +22,141 @@ static int excluded_lookups;
 static int relative_lookups;
 static char abs_device[64];
 
+/* Real getmntent_r() consumes this stream; only mount-table I/O is injected. */
+static const char mount_rows[] =
+    "dev-a / samplefs rw 0 0\n"
+    "excluded / ignoredfs rw 0 0\n"
+    "dev-b / samplefs rw 0 0\n";
+static const char *stream_data = mount_rows;
+static size_t stream_pos, stream_end;
+static int stream_fault, stream_read_errno, stream_close_errno;
+static int stream_opened, stream_closed, stream_hits;
+
+static ssize_t mount_read(void *cookie, char *buf, size_t len)
+{
+    (void)cookie;
+    if (stream_pos == stream_end && (stream_fault == 1 || (stream_fault == 2 && !stream_hits))) {
+        ++stream_hits;
+        errno = stream_read_errno;
+        return -1;
+    }
+    if (len > stream_end - stream_pos)
+        len = stream_end - stream_pos;
+    memcpy(buf, stream_data + stream_pos, len);
+    stream_pos += len;
+    return (ssize_t)len;
+}
+
+static int mount_close(void *cookie)
+{
+    (void)cookie;
+    ++stream_closed;
+    /* A successful close is allowed to change errno. */
+    errno = stream_close_errno;
+    return 0;
+}
+
+static FILE *mount_stream(const char *mode)
+{
+    cookie_io_functions_t io = { .read = mount_read, .close = mount_close };
+    stream_pos = 0;
+    FILE *f = fopencookie(NULL, mode, io);
+    if (f)
+        ++stream_opened;
+    return f;
+}
+
+static sg_fs_stats *mount_collect(int api, size_t *count)
+{
+    if (api == 1)
+        return sg_get_fs_stats_r(count);
+    if (api == 2)
+        return sg_get_fs_stats_diff(count);
+    return sg_get_fs_stats(count);
+}
+
+static int mount_valid(const sg_fs_stats *fs, size_t count)
+{
+    if (!fs || count != 2)
+        return 0;
+    int a = 0, b = 0;
+    for (size_t i = 0; i < count; ++i) {
+        a += strcmp(fs[i].device_name, "dev-a") == 0;
+        b += strcmp(fs[i].device_name, "dev-b") == 0;
+        if (strcmp(fs[i].fs_type, "samplefs") || strcmp(fs[i].mnt_point, "/"))
+            return 0;
+    }
+    return a == 1 && b == 1;
+}
+
+static int mount_check(int api, int fault, size_t end, int read_error, int close_error)
+{
+    stream_fault = fault;
+    stream_end = end;
+    stream_read_errno = read_error;
+    stream_close_errno = close_error;
+    stream_opened = stream_closed = stream_hits = 0;
+    size_t count = 99;
+    sg_fs_stats *fs = mount_collect(api, &count);
+    sg_error err = sg_get_error();
+    int saved_errno = sg_get_error_errno();
+    int expected = read_error ? read_error : EIO;
+    int ok = stream_opened == 1 && stream_closed == 1 &&
+        (fault ? stream_hits > 0 && !fs && !count &&
+                 err == SG_ERROR_DISKINFO && saved_errno == expected
+               : !stream_hits && mount_valid(fs, count) && err == SG_ERROR_NONE);
+    printf("%s mount stream api=%d fault=%d cutoff=%zu read=%d close=%d error=%d errno=%d rows=%zu\n",
+        ok ? "PASS" : "FAIL", api, fault, end, read_error, close_error, err, saved_errno, count);
+    if (api == 1 && fs)
+        sg_free_stats_buf(fs);
+    return !ok;
+}
+
+static int check_mount_stream_errors(void)
+{
+    size_t end = sizeof(mount_rows) - 1;
+    const size_t cuts[] = {0, sizeof("dev-a / samplefs rw 0 0\n") - 1,
+        sizeof("dev-a / samplefs rw 0 0\nexcluded / ignoredfs rw 0 0\n") - 1, end - 2, end};
+    int bad = 0;
+    serve_fixture = 3;
+    for (int api = 0; api < 3; ++api) {
+        bad |= mount_check(api, 0, end, 0, 0);
+        bad |= mount_check(api, 0, end, 0, EINVAL);
+        for (size_t pos = 0; pos < sizeof(cuts) / sizeof(cuts[0]); ++pos) {
+            bad |= mount_check(api, 1, cuts[pos], EIO, 0);
+            bad |= mount_check(api, 1, cuts[pos], ENOSPC, EINVAL);
+            bad |= mount_check(api, 1, cuts[pos], 0, 0);
+            bad |= mount_check(api, 0, end, 0, 0);
+        }
+    }
+    /* glibc may return the parsed prefix of a long mount line even after
+     * discarding its tail fails. Fail once, then report EOF, so clearing
+     * errno while processing that entry would hide the original EINTR. */
+    char oversized[8300];
+    for (int excluded = 0; excluded <= 1; ++excluded) {
+        const char *prefix = excluded ? "excluded / ignoredfs rw,lowerdir=" :
+            "dev-a / samplefs rw,lowerdir=";
+        size_t n = strlen(prefix);
+        memcpy(oversized, prefix, n);
+        memset(oversized + n, 'x', 8200 - n);
+        const char *tail = excluded ? "\ndev-a / samplefs rw 0 0\ndev-b / samplefs rw 0 0\n" :
+            "\ndev-b / samplefs rw 0 0\n";
+        memcpy(oversized + 8200, tail, strlen(tail));
+        size_t full = 8200 + strlen(tail);
+        stream_data = oversized;
+        for (int api = 0; api < 3; ++api) {
+            bad |= mount_check(api, 0, full, 0, 0);
+            bad |= mount_check(api, 2, 4095, EINTR, 0);
+            bad |= mount_check(api, 2, 4095, EINTR, EINVAL);
+            bad |= mount_check(api, 2, 4095, 0, 0);
+            bad |= mount_check(api, 0, full, 0, 0);
+        }
+        stream_data = mount_rows;
+    }
+    return bad;
+}
+
+
 /* Track only allocations made during the attempted replacement. The
  * library's existing filter and ordinary mount fixtures are not armed. */
 static int alloc_armed, alloc_step, alloc_fail_at;
@@ -159,6 +294,8 @@ int __wrap_lstat(const char *path, struct stat *st)
 
 FILE *__wrap_setmntent(const char *file, const char *mode)
 {
+	if (serve_fixture == 3)
+		return mount_stream(mode);
 	if (serve_fixture == 2) {
 		FILE *stream = tmpfile();
 		if (stream != NULL) {
@@ -232,6 +369,8 @@ int main(void)
 			rc = 1;
 		}
 	}
+	if (sg_set_valid_filesystems(selected) != SG_ERROR_NONE || check_mount_stream_errors())
+		rc = 1;
 	/* Symlinks named like the fixture's device names sit in the working
 	 * directory; neither may be followed. */
 	char dir[] = "/tmp/fs-setmntent-XXXXXX";

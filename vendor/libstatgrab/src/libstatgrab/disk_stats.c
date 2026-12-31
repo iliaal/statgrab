@@ -14,6 +14,7 @@
  * Local change (2026-12-25): Linux filesystem discovery frees partial allocations on failure.
  * Local change (2026-12-25): free the failed filesystem-filter replacement.
  * Local change (2026-12-22): a lower I/O counter restarted from zero.
+ * Local change (2026-12-31): preserve mount-table read errors across stream closure.
  * Local change (2026-12-18): resolve only absolute device paths.
  * Local change (2026-12-17): skip excluded mounts before Linux device lookup.
  * Local change (2026-12-25): use the full built-in Linux filesystem list.
@@ -1062,6 +1063,10 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 #endif
 
 #if defined(LINUX) && defined(NEED_VECTOR_UPDATE)
+		/* getmntent_r() can return a parsed prefix even if discarding
+		 * the rest of an oversized line failed. Do not clear its errno. */
+		if( ferror(f) )
+			break;
 		/* Skip excluded Linux mounts before copying their strings or
 		 * resolving the device path. The caller holds the same filter
 		 * throughout the walk. */
@@ -1112,7 +1117,17 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 		++num_fs;
 	}
 
+#if defined(LINUX) && defined(NEED_VECTOR_UPDATE)
+	/* endmntent() can change errno even when closing successfully.
+	 * Check the stream before it closes, including errors with no errno. */
+	int mount_error = errno;
+	if( ferror(f) && mount_error == 0 )
+		mount_error = EIO;
+#endif
 	VECTOR_UPDATE_ERROR_CLEANUP
+#if defined(LINUX) && defined(NEED_VECTOR_UPDATE)
+	errno = mount_error;
+#endif
 
 #ifdef WIN32
 	if( GetLastError() != 0 ) {

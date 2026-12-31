@@ -18,6 +18,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux rejects incomplete mount-table reads instead of
+  returning partial filesystem rows from `sg_fs_stats()` or `Statgrab::filesystems()`.
+  Read errors retain their errno across stream closure; clean EOF is not turned
+  into an error by cleanup. External library builds are unchanged.
 - Bundled libstatgrab closes mount-table resources and frees temporary rows
   on filesystem sample allocation failure. Failed result copies make
   `sg_fs_stats()` and `Statgrab::filesystems()` return false instead of
