@@ -720,6 +720,24 @@ recovery.
 
 Local only; not submitted upstream.
 
+### 0042-linux-process-status-incomplete-fields.patch (2026-12-31)
+
+`src/libstatgrab/process_stats.c` — the whole-file and line readers fall
+back to the original scanf formats for unusual UID, GID or context-switch
+values. Require both stored IDs and one stored value for present optional
+counts, or skip that process as for an unreadable record. Keep partial
+format matches that successfully convert all exposed values, absent optional
+fields and existing parser behavior. The stat-only process-count path
+does not read these fields and is unchanged.
+
+Reproducer: `tests/c/proc-status.sh` interposes complete and malformed status
+records for borrowed and owned native getters on both input-size paths;
+20 incomplete-field cases previously produced rows. The 29 existing
+accepted and omitted controls retain their expected results. No claim that
+an unmodified Linux kernel emits malformed records.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

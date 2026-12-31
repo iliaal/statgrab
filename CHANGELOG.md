@@ -18,6 +18,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux skips process rows whose present Uid, Gid or
+  context-switch status fields do not supply the required conversions. The
+  previous fallback could publish a zero or partially parsed identifier or
+  counter. Existing accepted conversions and absent optional counters are
+  unchanged; external library builds are unaffected.
 - Bundled libstatgrab on Linux rejects incomplete mount-table reads instead of
   returning partial filesystem rows from `sg_fs_stats()` or `Statgrab::filesystems()`.
   Read errors retain their errno across stream closure; clean EOF is not turned

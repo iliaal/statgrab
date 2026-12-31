@@ -1,8 +1,8 @@
 /* Linux regression driver for the /proc/PID/status fields that
  * sg_get_process_stats() reads: Uid, Gid and the two context-switch
  * counts. Each case serves this process's status file from memory and
- * checks its row, how many lines took the original scanf format, and
- * whether the file was read whole or line by line. */
+ * checks both borrowed and owned getters, how many lines took the original
+ * scanf format, and whether the file was read whole or line by line. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <stdarg.h>
@@ -54,6 +54,46 @@ static const struct {
 	{"no context switch lines", HEAD, IDS, 0, 0, 0, 1, 0, 0, 1000, 1001, 2000, 2001, 0, 0},
 	{"only the involuntary count", HEAD, IDS "nonvoluntary_ctxt_switches:\t3\n",
 	 0, 0, 0, 1, 0, 0, 1000, 1001, 2000, 2001, 0, 0},
+	{"missing real UID", HEAD, "Uid:\tbad\t6\nGid:\t1\t2\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"missing real UID (line reader)", HEAD, "Uid:\tbad\t6\nGid:\t1\t2\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"missing effective UID", HEAD, "Uid:\t5\nGid:\t1\t2\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"missing effective UID (line reader)", HEAD, "Uid:\t5\nGid:\t1\t2\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"missing real GID", HEAD, "Uid:\t5\t6\nGid:\tbad\t2\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"missing real GID (line reader)", HEAD, "Uid:\t5\t6\nGid:\tbad\t2\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"missing effective GID", HEAD, "Uid:\t5\t6\nGid:\t7\tbad\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"missing effective GID (line reader)", HEAD, "Uid:\t5\t6\nGid:\t7\tbad\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t3\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"invalid voluntary count", HEAD, "Uid:\t5\t6\nGid:\t7\t8\nvoluntary_ctxt_switches:\tbad\nnonvoluntary_ctxt_switches:\t3\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"invalid voluntary count (line reader)", HEAD, "Uid:\t5\t6\nGid:\t7\t8\nvoluntary_ctxt_switches:\tbad\nnonvoluntary_ctxt_switches:\t3\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"invalid involuntary count", HEAD, "Uid:\t5\t6\nGid:\t7\t8\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\tbad\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"invalid involuntary count (line reader)", HEAD, "Uid:\t5\t6\nGid:\t7\t8\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\tbad\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"empty UID field", HEAD, "Uid:\t\nGid:\t7\t8\n" CTXT,
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"empty UID field (line reader)", HEAD, "Uid:\t\nGid:\t7\t8\n" CTXT,
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"empty GID field", HEAD, "Uid:\t5\t6\nGid:\t\n" CTXT,
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"empty GID field (line reader)", HEAD, "Uid:\t5\t6\nGid:\t\n" CTXT,
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"empty voluntary count", HEAD, IDS "voluntary_ctxt_switches:\t\nnonvoluntary_ctxt_switches:\t3\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"empty voluntary count (line reader)", HEAD, IDS "voluntary_ctxt_switches:\t\nnonvoluntary_ctxt_switches:\t3\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
+	{"empty involuntary count", HEAD, IDS "voluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t\n",
+	 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+	{"empty involuntary count (line reader)", HEAD, IDS "voluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t\n",
+	 6000, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0},
 	{"no Uid line", HEAD, "Gid:\t1\t2\t0\t0\n" CTXT, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	{"Gid before Uid", HEAD, "Gid:\t1\t2\t0\t0\nUid:\t5\t6\t0\t0\n" CTXT, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 	{"NUL in the name", "Name:\tproc\0status\nState:\tR (running)\n", IDS CTXT,
@@ -161,8 +201,12 @@ int main(void)
 		fprintf(stderr, "FAIL: sg_init\n");
 		return 1;
 	}
-	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-		const sg_process_stats *ps, *row = NULL;
+	const size_t case_count = sizeof(cases) / sizeof(cases[0]);
+	for (size_t run = 0; run < 2 * case_count; run++) {
+		size_t i = run % case_count;
+		int owned = run >= case_count;
+		sg_process_stats *ps;
+		const sg_process_stats *row = NULL;
 		size_t head_len = cases[i].head_len ? cases[i].head_len : strlen(cases[i].head);
 		size_t body_len = strlen(cases[i].body), n = 0;
 		long pad = cases[i].pad_before ? cases[i].pad_before : cases[i].pad_after;
@@ -201,7 +245,7 @@ int main(void)
 		}
 		fail_reads = cases[i].fail_reads;
 		scans = line_reads = 0;
-		ps = sg_get_process_stats(&n);
+		ps = owned ? sg_get_process_stats_r(&n) : sg_get_process_stats(&n);
 		if (ps == NULL) {
 			fprintf(stderr, "FAIL: %s: %s\n", cases[i].label, sg_str_error(sg_get_error()));
 			bad = 1;
@@ -227,11 +271,15 @@ int main(void)
 				fprintf(stderr, "FAIL: %s: row should be left out\n", cases[i].label);
 				bad = 1;
 			}
+			if (owned)
+				sg_free_process_stats(ps);
 			continue;
 		}
 		if (row == NULL) {
 			fprintf(stderr, "FAIL: %s: no row for this process\n", cases[i].label);
 			bad = 1;
+			if (owned)
+				sg_free_process_stats(ps);
 			continue;
 		}
 		if (row->uid != cases[i].uid || row->euid != cases[i].euid
@@ -246,6 +294,8 @@ int main(void)
 			        row->context_switches);
 			bad = 1;
 		}
+		if (owned)
+			sg_free_process_stats(ps);
 	}
 	sg_shutdown();
 	if (!bad) {
