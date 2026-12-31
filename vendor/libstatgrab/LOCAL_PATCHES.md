@@ -687,6 +687,22 @@ checks native filesystem diffs and owned-between results.
 
 Local only; not submitted upstream.
 
+### 0041-linux-mount-table-read-errors.patch (2026-12-31)
+
+`src/libstatgrab/disk_stats.c` — capture the Linux mount-table read error
+before closing the stream, treating a set stream error indicator without
+errno as EIO. Restore the captured errno after closing so cleanup cannot
+hide an interrupted read or misreport clean EOF. The failed temporary
+mount list never reaches the borrowed, owned or diff filesystem result.
+
+Reproducer: `tests/c/fs-setmntent.sh` drives the real mount-table parser
+with clean streams and errors before, between, within and after rows,
+including filtered entries, read errors without errno and close callbacks
+that change errno. Checks both getter forms, native diffs, closure and
+recovery.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
