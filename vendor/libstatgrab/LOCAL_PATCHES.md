@@ -672,7 +672,7 @@ and deterministic valid rows including excluded and vanished mounts.
 
 Local only; not submitted upstream.
 
-### 0042-linux-utmp-single-lock.patch (2026-12-31)
+### 0043-linux-utmp-single-lock.patch (2026-12-31)
 
 `src/libstatgrab/user_stats.c` — read the login records on 64-bit glibc
 Linux with one lock and `pread()` of up to 32 records at a time. glibc's
