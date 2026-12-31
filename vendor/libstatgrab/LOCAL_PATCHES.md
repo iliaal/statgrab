@@ -670,6 +670,19 @@ two published rows. It checks borrowed and owned samples, native
 diffs, preserved ENOMEM, closed streams, allocation ownership, recovery,
 and deterministic valid rows including excluded and vanished mounts.
 
+#### Follow-up: 0039a-linux-disk-name-allocation.patch (2026-12-30)
+
+`src/libstatgrab/disk_stats.c` — when copying a name from Linux
+`/proc/diskstats` fails, discard the incomplete counter vector before
+returning the allocation error. The next borrowed diff starts from fresh
+totals instead of comparing a missing or partially initialized name.
+Owned failures leave the independent borrowed sample intact.
+
+Reproducer: `tests/c/io-read-errors.sh` fails each of three name
+allocations, including the sscanf fallback, in direct, owned and
+initial/seeded diff reads. It checks ENOMEM after cleanup, stream closure,
+name allocation ownership and recovery.
+
 Local only; not submitted upstream.
 
 ### 0040-vector-diff-skip-matched-prefix.patch (2026-12-30)
