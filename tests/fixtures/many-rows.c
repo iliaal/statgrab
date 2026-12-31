@@ -4,10 +4,13 @@
  * of "lo"), /proc/diskstats, and the utmp user records. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <mntent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <utmp.h>
 #include <utmpx.h>
 
 static int rows(void)
@@ -90,6 +93,12 @@ struct mntent *getmntent_r(FILE *f, struct mntent *mnt, char *buf, int len)
 	mnt->mnt_freq = 0;
 	mnt->mnt_passno = 0;
 	return mnt;
+}
+
+/* Bundled libstatgrab leaves the records to getutxent() when utmpx exists. */
+int access(const char *path, int mode)
+{
+	return strcmp(path, _PATH_UTMP "x") == 0 ? 0 : faccessat(AT_FDCWD, path, mode, 0);
 }
 
 static __thread int utx_served;

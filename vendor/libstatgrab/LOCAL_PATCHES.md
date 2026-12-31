@@ -672,6 +672,27 @@ and deterministic valid rows including excluded and vanished mounts.
 
 Local only; not submitted upstream.
 
+### 0042-linux-utmp-single-lock.patch (2026-12-31)
+
+`src/libstatgrab/user_stats.c` — read the login records on 64-bit glibc
+Linux with one lock and `pread()` of up to 32 records at a time. glibc's
+`getutxent()` locks the file for each record and calls `alarm(0)`,
+`alarm(10)` and `alarm(previous)` around the lock, which rounds the
+caller's remaining time to whole seconds, so an alarm did not expire
+while a program called `sg_get_user_stats()` several times a second. When
+another process holds a write lock, or `/var/run/utmpx` exists,
+`getutxent()` still reads the records, with its ten-second wait. A file
+chosen with `utmpname()` is no longer followed. Other platforms are
+unchanged.
+
+Reproducer: `tests/c/utmp-users.sh` compares both getter forms with
+`getutxent()` for 0 to 100 records with full-width fields, incomplete last
+records, a missing file, a read error, a `utmpx` file and a busy lock.
+It also checks the alarm, the lock count, and the cleanup after each
+failed allocation.
+
+Local only; not submitted upstream.
+
 ### 0040-vector-diff-skip-matched-prefix.patch (2026-12-30)
 
 `src/libstatgrab/vector.c` — maintain the first unmatched index when

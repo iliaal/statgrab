@@ -15,6 +15,9 @@ this project adheres to [Semantic Versioning](https://semver.org).
   respectively (median paired reductions over 400 polls per process, seven
   alternating pairs, PHP 8.4.28, AMD EPYC 9V74 Linux x86-64). Eight-row controls showed no reliable change. External builds
   are unchanged.
+- `sg_user_stats()` and `Statgrab::users()` read 38 login records in 17 µs instead of
+  139 µs (median of 60 runs, PHP 8.3, Intel Xeon 2.80GHz Linux x86-64) with bundled
+  libstatgrab on 64-bit glibc.
 
 ### Fixed
 
@@ -22,6 +25,9 @@ this project adheres to [Semantic Versioning](https://semver.org).
   on filesystem sample allocation failure. Failed result copies make
   `sg_fs_stats()` and `Statgrab::filesystems()` return false instead of
   incomplete rows; external library builds are unchanged.
+- An alarm set with `pcntl_alarm()` expires while a script calls `sg_user_stats()` or
+  `Statgrab::users()` several times a second; each call rounded its remaining time to
+  whole seconds. This needs bundled libstatgrab on 64-bit glibc Linux.
 - Bundled libstatgrab on Linux/Cygwin rejects incomplete memory and swap
   samples from `/proc/meminfo` rather than publishing stale or missing counters.
   Repeated swap keys do not satisfy both required counters, and failed reads
