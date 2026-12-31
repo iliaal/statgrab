@@ -21,6 +21,10 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux rejects incomplete mount-table reads instead of
+  returning partial filesystem rows from `sg_fs_stats()` or `Statgrab::filesystems()`.
+  Read errors retain their errno across stream closure; clean EOF is not turned
+  into an error by cleanup. External library builds are unchanged.
 - Bundled libstatgrab closes mount-table resources and frees temporary rows
   on filesystem sample allocation failure. Failed result copies make
   `sg_fs_stats()` and `Statgrab::filesystems()` return false instead of
@@ -37,6 +41,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
   single-byte or empty arguments in `proc_title` from `sg_process_stats()`
   and `Statgrab::processes()`. Trailing NUL padding and the PHP title cap
   are unchanged; external library builds are unaffected.
+- Bundled libstatgrab on Linux discards incomplete disk I/O samples when
+  allocating a device name fails. `sg_diskio_stats()` and
+  `sg_diskio_stats_diff()` (including `Statgrab::disks()`) return false on
+  the failure, and the next diff starts with fresh totals instead of
+  crashing. External library builds are unchanged.
 
 ## [2.4.0] - 2026-12-28
 

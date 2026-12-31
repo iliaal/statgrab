@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fail Linux disk/network streams before data, after headings and mid-sample.
+# Fail Linux disk/network streams and each disk-name allocation.
 set -eu
 src=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 lib="${LIBSTATGRAB_DIR:-$src/vendor/libstatgrab}/src/libstatgrab"
@@ -18,13 +18,13 @@ if ! grep __asan_report "$work/symbols" >/dev/null; then
 fi
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -DIO_FOPEN="$fopen_symbol" -I"$lib" "$src/tests/c/io-read-errors.c" \
-    -o "$work/io-read-errors" -Wl,--wrap="$fopen_symbol",--wrap=socket,--wrap=close,--wrap=ioctl \
+    -o "$work/io-read-errors" -Wl,--wrap="$fopen_symbol",--wrap=socket,--wrap=close,--wrap=ioctl,--wrap=realloc,--wrap=free \
     "$lib/.libs/libstatgrab.a" -lpthread
 result=0
 for kind in 0 1 2; do
     apis='0 1 2 3'
     faults='0 1 2 3 4 5'
-    if test "$kind" = 1; then faults='0 1 2 4 5'; fi
+    if test "$kind" = 1; then faults='0 1 2 4 5 6 7 8'; fi
     if test "$kind" = 2; then apis='0 1'; fi
     for api in $apis; do
         for fault in $faults; do

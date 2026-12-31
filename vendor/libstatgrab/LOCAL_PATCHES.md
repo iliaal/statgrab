@@ -670,6 +670,19 @@ two published rows. It checks borrowed and owned samples, native
 diffs, preserved ENOMEM, closed streams, allocation ownership, recovery,
 and deterministic valid rows including excluded and vanished mounts.
 
+#### Follow-up: 0039a-linux-disk-name-allocation.patch (2026-12-30)
+
+`src/libstatgrab/disk_stats.c` — when copying a name from Linux
+`/proc/diskstats` fails, discard the incomplete counter vector before
+returning the allocation error. The next borrowed diff starts from fresh
+totals instead of comparing a missing or partially initialized name.
+Owned failures leave the independent borrowed sample intact.
+
+Reproducer: `tests/c/io-read-errors.sh` fails each of three name
+allocations, including the sscanf fallback, in direct, owned and
+initial/seeded diff reads. It checks ENOMEM after cleanup, stream closure,
+name allocation ownership and recovery.
+
 Local only; not submitted upstream.
 
 ### 0043-linux-utmp-single-lock.patch (2026-12-31)
@@ -705,6 +718,26 @@ Reproducers: `tests/c/diff-shrink.sh` compares borrowed and owned-between
 network and disk diffs with a naive matching oracle across stable, reordered,
 duplicate and new-name input shapes. `tests/c/fs-result-alloc.sh` also
 checks native filesystem diffs and owned-between results.
+
+Local only; not submitted upstream.
+
+### 0041-linux-mount-table-read-errors.patch (2026-12-31)
+
+`src/libstatgrab/disk_stats.c` — capture the Linux mount-table read error
+before closing the stream, treating a set stream error indicator without
+errno as EIO. Restore the captured errno after closing so cleanup cannot
+hide an interrupted read or misreport clean EOF. If getmntent_r() returns
+a parsed prefix with the error flag set after discarding a long line, stop
+before row processing can clear errno. The failed temporary
+mount list never reaches the borrowed, owned or diff filesystem result.
+
+Reproducer: `tests/c/fs-setmntent.sh` drives the real mount-table parser
+with clean streams and errors before, between, within and after rows,
+including filtered entries, read errors without errno and close callbacks
+that change errno; long selected and excluded lines exercise one-shot
+EINTR and error-without-errno after the parser buffer fills. Checks both
+getter forms, native diffs, closure and
+recovery.
 
 Local only; not submitted upstream.
 

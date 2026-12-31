@@ -1,0 +1,10 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index dc6cc58..6e9c6ff 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-30): discard Linux diskstats samples after failed name allocation.
+@@ -2004,0 +2006,3 @@ sg_get_disk_io_stats_int( sg_vector **disk_io_stats_vector_ptr ) {
++			/* A partial sample (including a NULL name) cannot be a diff baseline. */
++			sg_vector_free(*disk_io_stats_vector_ptr);
++			*disk_io_stats_vector_ptr = NULL;
