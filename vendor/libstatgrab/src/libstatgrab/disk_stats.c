@@ -1062,6 +1062,10 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 #endif
 
 #if defined(LINUX) && defined(NEED_VECTOR_UPDATE)
+		/* getmntent_r() can return a parsed prefix even if discarding
+		 * the rest of an oversized line failed. Do not clear its errno. */
+		if( ferror(f) )
+			break;
 		/* Skip excluded Linux mounts before copying their strings or
 		 * resolving the device path. The caller holds the same filter
 		 * throughout the walk. */

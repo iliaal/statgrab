@@ -27,6 +27,7 @@ static const char mount_rows[] =
     "dev-a / samplefs rw 0 0\n"
     "excluded / ignoredfs rw 0 0\n"
     "dev-b / samplefs rw 0 0\n";
+static const char *stream_data = mount_rows;
 static size_t stream_pos, stream_end;
 static int stream_fault, stream_read_errno, stream_close_errno;
 static int stream_opened, stream_closed, stream_hits;
@@ -34,14 +35,14 @@ static int stream_opened, stream_closed, stream_hits;
 static ssize_t mount_read(void *cookie, char *buf, size_t len)
 {
     (void)cookie;
-    if (stream_pos == stream_end && stream_fault) {
+    if (stream_pos == stream_end && (stream_fault == 1 || (stream_fault == 2 && !stream_hits))) {
         ++stream_hits;
         errno = stream_read_errno;
         return -1;
     }
     if (len > stream_end - stream_pos)
         len = stream_end - stream_pos;
-    memcpy(buf, mount_rows + stream_pos, len);
+    memcpy(buf, stream_data + stream_pos, len);
     stream_pos += len;
     return (ssize_t)len;
 }
@@ -127,6 +128,30 @@ static int check_mount_stream_errors(void)
             bad |= mount_check(api, 1, cuts[pos], 0, 0);
             bad |= mount_check(api, 0, end, 0, 0);
         }
+    }
+    /* glibc may return the parsed prefix of a long mount line even after
+     * discarding its tail fails. Fail once, then report EOF, so clearing
+     * errno while processing that entry would hide the original EINTR. */
+    char oversized[8300];
+    for (int excluded = 0; excluded <= 1; ++excluded) {
+        const char *prefix = excluded ? "excluded / ignoredfs rw,lowerdir=" :
+            "dev-a / samplefs rw,lowerdir=";
+        size_t n = strlen(prefix);
+        memcpy(oversized, prefix, n);
+        memset(oversized + n, 'x', 8200 - n);
+        const char *tail = excluded ? "\ndev-a / samplefs rw 0 0\ndev-b / samplefs rw 0 0\n" :
+            "\ndev-b / samplefs rw 0 0\n";
+        memcpy(oversized + 8200, tail, strlen(tail));
+        size_t full = 8200 + strlen(tail);
+        stream_data = oversized;
+        for (int api = 0; api < 3; ++api) {
+            bad |= mount_check(api, 0, full, 0, 0);
+            bad |= mount_check(api, 2, 4095, EINTR, 0);
+            bad |= mount_check(api, 2, 4095, EINTR, EINVAL);
+            bad |= mount_check(api, 2, 4095, 0, 0);
+            bad |= mount_check(api, 0, full, 0, 0);
+        }
+        stream_data = mount_rows;
     }
     return bad;
 }
