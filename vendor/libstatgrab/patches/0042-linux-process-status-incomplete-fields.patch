@@ -1,0 +1,53 @@
+diff --git a/src/libstatgrab/process_stats.c b/src/libstatgrab/process_stats.c
+index 4f24bc2..77cd623 100644
+--- a/src/libstatgrab/process_stats.c
++++ b/src/libstatgrab/process_stats.c
+@@ -8,0 +9 @@
++ * Local change (2026-12-31): Skip incomplete process status field conversions.
+@@ -783,0 +785,2 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
++		/* A present but incomplete field must not publish partially parsed
++		 * counters or IDs. Keep the legacy scanf forms. */
+@@ -792,3 +795,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+-		                               &proc_stats_ptr[proc_items].euid) )
+-			sscanf(line, "Uid:\t" FMT_UID_T "\t" FMT_UID_T "\t%*d\t%*d\n",
+-			       &proc_stats_ptr[proc_items].uid, &proc_stats_ptr[proc_items].euid);
++		                               &proc_stats_ptr[proc_items].euid)
++		    && sscanf(line, "Uid:\t" FMT_UID_T "\t" FMT_UID_T "\t%*d\t%*d\n",
++		              &proc_stats_ptr[proc_items].uid, &proc_stats_ptr[proc_items].euid) != 2 ) {
++			fclose(f);
++			f = NULL;
++			++pid_item;
++			continue;
++		}
+@@ -803,3 +811,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+-		                               &proc_stats_ptr[proc_items].egid) )
+-			sscanf(line, "Gid:\t" FMT_GID_T "\t" FMT_GID_T "\t%*d\t%*d\n",
+-			       &proc_stats_ptr[proc_items].gid, &proc_stats_ptr[proc_items].egid);
++		                               &proc_stats_ptr[proc_items].egid)
++		    && sscanf(line, "Gid:\t" FMT_GID_T "\t" FMT_GID_T "\t%*d\t%*d\n",
++		              &proc_stats_ptr[proc_items].gid, &proc_stats_ptr[proc_items].egid) != 2 ) {
++			fclose(f);
++			f = NULL;
++			++pid_item;
++			continue;
++		}
+@@ -809,2 +822,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+-			                                 &proc_stats_ptr[proc_items].voluntary_context_switches) )
+-				sscanf(line, "voluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].voluntary_context_switches);
++			                                 &proc_stats_ptr[proc_items].voluntary_context_switches)
++			    && sscanf(line, "voluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].voluntary_context_switches) != 1 ) {
++				fclose(f);
++				f = NULL;
++				++pid_item;
++				continue;
++			}
+@@ -817,2 +835,7 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
+-			                                 &proc_stats_ptr[proc_items].involuntary_context_switches) )
+-				sscanf(line, "nonvoluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].involuntary_context_switches);
++			                                 &proc_stats_ptr[proc_items].involuntary_context_switches)
++			    && sscanf(line, "nonvoluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].involuntary_context_switches) != 1 ) {
++				fclose(f);
++				f = NULL;
++				++pid_item;
++				continue;
++			}

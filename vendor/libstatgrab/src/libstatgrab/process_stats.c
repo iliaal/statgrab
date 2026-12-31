@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2026-12-31): Skip incomplete process status field conversions.
  * Local change (2026-12-28): Preserve Linux command-line arguments after single-byte or empty arguments.
  * Local change (2026-12-27): Convert Linux RSS pages without an administrative-page adjustment.
  * Local change (2026-12-27): Reject failed /proc/uptime conversions and preserve errno.
@@ -781,6 +782,8 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 		}
 		limit = read_buf + len;
 
+		/* A present but incomplete field must not publish partially parsed
+		 * counters or IDs. Keep the legacy scanf forms. */
 		/* XXX is it sure that "Uid:" is always found before "Gid:"? */
 		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "Uid:") ) == NULL ) {
 			fclose(f);
@@ -789,9 +792,14 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 			continue;
 		}
 		if( !sg_parse_linux_status_ids(line, &proc_stats_ptr[proc_items].uid,
-		                               &proc_stats_ptr[proc_items].euid) )
-			sscanf(line, "Uid:\t" FMT_UID_T "\t" FMT_UID_T "\t%*d\t%*d\n",
-			       &proc_stats_ptr[proc_items].uid, &proc_stats_ptr[proc_items].euid);
+		                               &proc_stats_ptr[proc_items].euid)
+		    && sscanf(line, "Uid:\t" FMT_UID_T "\t" FMT_UID_T "\t%*d\t%*d\n",
+		              &proc_stats_ptr[proc_items].uid, &proc_stats_ptr[proc_items].euid) != 2 ) {
+			fclose(f);
+			f = NULL;
+			++pid_item;
+			continue;
+		}
 
 		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "Gid:") ) == NULL ) {
 			fclose(f);
@@ -800,22 +808,37 @@ sg_get_process_stats_int(sg_vector **proc_stats_vector_ptr) {
 			continue;
 		}
 		if( !sg_parse_linux_status_ids(line, &proc_stats_ptr[proc_items].gid,
-		                               &proc_stats_ptr[proc_items].egid) )
-			sscanf(line, "Gid:\t" FMT_GID_T "\t" FMT_GID_T "\t%*d\t%*d\n",
-			       &proc_stats_ptr[proc_items].gid, &proc_stats_ptr[proc_items].egid);
+		                               &proc_stats_ptr[proc_items].egid)
+		    && sscanf(line, "Gid:\t" FMT_GID_T "\t" FMT_GID_T "\t%*d\t%*d\n",
+		              &proc_stats_ptr[proc_items].gid, &proc_stats_ptr[proc_items].egid) != 2 ) {
+			fclose(f);
+			f = NULL;
+			++pid_item;
+			continue;
+		}
 
 		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "voluntary_ctxt_switches:") ) != NULL ) {
 			if( !sg_parse_linux_status_count(line, sizeof("voluntary_ctxt_switches:") - 1,
-			                                 &proc_stats_ptr[proc_items].voluntary_context_switches) )
-				sscanf(line, "voluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].voluntary_context_switches);
+			                                 &proc_stats_ptr[proc_items].voluntary_context_switches)
+			    && sscanf(line, "voluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].voluntary_context_switches) != 1 ) {
+				fclose(f);
+				f = NULL;
+				++pid_item;
+				continue;
+			}
 		}
 		else
 			proc_stats_ptr[proc_items].voluntary_context_switches = 0;
 
 		if( ( line = sg_linux_status_line(f, read_buf, sizeof(read_buf), &cursor, limit, "nonvoluntary_ctxt_switches:") ) != NULL ) {
 			if( !sg_parse_linux_status_count(line, sizeof("nonvoluntary_ctxt_switches:") - 1,
-			                                 &proc_stats_ptr[proc_items].involuntary_context_switches) )
-				sscanf(line, "nonvoluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].involuntary_context_switches);
+			                                 &proc_stats_ptr[proc_items].involuntary_context_switches)
+			    && sscanf(line, "nonvoluntary_ctxt_switches:\t%llu", &proc_stats_ptr[proc_items].involuntary_context_switches) != 1 ) {
+				fclose(f);
+				f = NULL;
+				++pid_item;
+				continue;
+			}
 		}
 		else
 			proc_stats_ptr[proc_items].involuntary_context_switches = 0;
