@@ -15,7 +15,7 @@ case "$fopen_symbol" in fopen|fopen64) ;; *) exit 1 ;; esac
 "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     -DCOLLECTOR_FOPEN="$fopen_symbol" -I"$lib" "$src/tests/c/vector-collector-alloc.c" \
     -o "$work/vector-collector-alloc" -Wl,--wrap=realloc,--wrap="$fopen_symbol",--wrap=fclose \
-    -Wl,--wrap=setmntent,--wrap=endmntent,--wrap=setutxent,--wrap=getutxent,--wrap=endutxent \
+    -Wl,--wrap=access,--wrap=setmntent,--wrap=endmntent,--wrap=setutxent,--wrap=getutxent,--wrap=endutxent \
     -Wl,--wrap=setutent,--wrap=getutent,--wrap=endutent "$lib/.libs/libstatgrab.a" -lpthread
 result=0
 for collector in 0 1 2 3 4; do

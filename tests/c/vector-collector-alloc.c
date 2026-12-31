@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <utmp.h>
 #include <utmpx.h>
 #include <statgrab.h>
@@ -28,6 +29,7 @@ FILE *REAL(COLLECTOR_FOPEN)(const char *, const char *);
 int __real_fclose(FILE *);
 FILE *__real_setmntent(const char *, const char *);
 int __real_endmntent(FILE *);
+int __real_access(const char *, int);
 
 void *__wrap_realloc(void *ptr, size_t size)
 {
@@ -90,6 +92,12 @@ int __wrap_endmntent(FILE *file)
 		fixture = NULL;
 	}
 	return __real_endmntent(file);
+}
+
+/* The bundled reader leaves the records to getutxent() when utmpx exists. */
+int __wrap_access(const char *path, int mode)
+{
+	return armed && !strcmp(path, _PATH_UTMP "x") ? 0 : __real_access(path, mode);
 }
 
 void __wrap_setutxent(void)

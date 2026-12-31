@@ -1,6 +1,7 @@
 /*
  * libstatgrab
  * https://libstatgrab.org
+ * Local change (2026-12-31): Read the glibc utmp file under one lock without touching alarm().
  * Copyright (C) 2003-2004 Peter Saunders
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
@@ -89,6 +90,73 @@ extern void endutent(void);
 # endif
 #endif
 
+/* glibc's getutxent() takes a lock for each record, and cancels and rearms the
+ * process alarm() around it in whole seconds, so frequent calls keep a
+ * caller's alarm from expiring. Read the same file under one lock instead.
+ * 32-bit builds keep getutxent(): with a 64-bit time_t their struct utmpx can
+ * differ from the records on disk. */
+#if defined(LINUX) && defined(__GLIBC__) && __WORDSIZE == 64 && defined(CAN_USE_UTMPX) && defined(_PATH_UTMP)
+# define READ_UTMP_FILE
+
+struct utmp_reader {
+	int fd;
+	off_t offset;
+	size_t pos;
+	size_t count;
+	struct utmpx rows[32];
+};
+
+/* Returns 0 when getutxent() has to read the records: it prefers a utmpx file
+ * if there is one, and waits for a writer that holds the lock. As with
+ * getutxent(), a file that can't be opened has no records. */
+static int
+utmp_open(struct utmp_reader *reader) {
+	struct flock lock;
+
+	if( 0 == access(_PATH_UTMP "x", F_OK) )
+		return 0;
+
+	reader->offset = 0;
+	reader->pos = reader->count = 0;
+	reader->fd = open(_PATH_UTMP, O_RDONLY | O_CLOEXEC);
+	if( -1 == reader->fd )
+		return 1;
+
+	memset(&lock, 0, sizeof(lock));
+	lock.l_type = F_RDLCK;
+	lock.l_whence = SEEK_SET;
+	if( -1 == fcntl(reader->fd, F_SETLK, &lock) ) {
+		close(reader->fd);
+		return 0;
+	}
+
+	return 1;
+}
+
+static struct utmpx *
+utmp_next(struct utmp_reader *reader) {
+	if( reader->pos == reader->count ) {
+		ssize_t got = pread(reader->fd, reader->rows, sizeof(reader->rows), reader->offset);
+
+		/* A read error (EBADF for no file) or an incomplete last record ends
+		 * the list. */
+		reader->pos = 0;
+		reader->count = got > 0 ? (size_t)got / sizeof(reader->rows[0]) : 0;
+		reader->offset += reader->count * sizeof(reader->rows[0]);
+		if( 0 == reader->count )
+			return NULL;
+	}
+
+	return &reader->rows[reader->pos++];
+}
+
+static void
+utmp_close(struct utmp_reader *reader) {
+	if( -1 != reader->fd )
+		close(reader->fd); /* also releases the lock */
+}
+#endif
+
 static sg_error
 sg_get_user_stats_int(sg_vector **user_stats_vector_ptr) {
 	size_t num_users = 0;
@@ -162,6 +230,15 @@ sg_get_user_stats_int(sg_vector **user_stats_vector_ptr) {
 #undef VECTOR_UPDATE_ERROR_CLEANUP
 # if defined(CAN_USE_UTMPX)
 	struct utmpx *utx;
+#  if defined(READ_UTMP_FILE)
+	struct utmp_reader reader;
+	int direct;
+#   define NEXT_UTMPX() (direct ? utmp_next(&reader) : getutxent())
+#   define END_UTMPX() if( direct ) utmp_close(&reader); else endutxent()
+#  else
+#   define NEXT_UTMPX() getutxent()
+#   define END_UTMPX() endutxent()
+#  endif
 # endif
 # if defined(CAN_USE_UTMP)
 	struct utmp *ut;
@@ -170,13 +247,17 @@ sg_get_user_stats_int(sg_vector **user_stats_vector_ptr) {
 	/* following block contains code for utmpx */
 # if defined(CAN_USE_UTMPX)
 #  ifdef ENABLE_THREADS
-#   define VECTOR_UPDATE_ERROR_CLEANUP endutxent(); sg_unlock_mutex(UTMP_MUTEX_NAME);
+#   define VECTOR_UPDATE_ERROR_CLEANUP END_UTMPX(); sg_unlock_mutex(UTMP_MUTEX_NAME);
 	sg_lock_mutex(UTMP_MUTEX_NAME);
 #  else
-#   define VECTOR_UPDATE_ERROR_CLEANUP endutxent();
+#   define VECTOR_UPDATE_ERROR_CLEANUP END_UTMPX();
+#  endif
+#  if defined(READ_UTMP_FILE)
+	direct = utmp_open(&reader);
+	if( !direct )
 #  endif
 	setutxent();
-	while( NULL != (utx = getutxent()) ) {
+	while( NULL != (utx = NEXT_UTMPX()) ) {
 		if( USER_PROCESS != utx->ut_type )
 			continue;
 
@@ -204,9 +285,14 @@ sg_get_user_stats_int(sg_vector **user_stats_vector_ptr) {
 		++num_users;
 	}
 
-	endutxent();
+	END_UTMPX();
 
+#  if defined(READ_UTMP_FILE)
+	/* getutent() below would read the same file again */
+	if(!num_users && !direct) {
+#  else
 	if(!num_users) {
+#  endif
 # endif
 
 	/* following block contains code for utmp */
