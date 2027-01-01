@@ -5,6 +5,7 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ * Local change (2027-01-01): require aggregate CPU ticks and count distinct rows.
  * Local change (2026-12-27): reject incomplete proc CPU reads and preserve valid samples.
  * Local change (2026-12-23): a Linux tick counter that went back adds no time.
  * Local change (2026-12-14): scan ordinary /proc/stat CPU counters directly.
@@ -119,7 +120,7 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 	FILE *f;
 	int proc_stat_cpu;
 	char line[1024];
-	int matched = 0;
+	unsigned seen = 0;
 	/* Do not overwrite the borrowed diff baseline until a scan succeeds. */
 	sg_cpu_stats sample, *result = cpu_stats_buf;
 	cpu_stats_buf = &sample;
@@ -255,7 +256,8 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 		RETURN_WITH_SET_ERROR_WITH_ERRNO("cpu", SG_ERROR_OPEN, "/proc/stat");
 	}
 
-	while (matched < 4) {
+	/* The ancillary rows are optional, but repeating one must not end the scan. */
+	while (seen != 15) {
 		char *read_line = fgets(line, sizeof(line), f);
 		if (ferror(f)) {
 			int read_error = errno;
@@ -279,7 +281,7 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 				RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "cpu");
 			}
 
-			++matched;
+			seen |= 1;
 		}
 		else if( ( ( strncmp( line, "intr", strlen("intr" ) ) == 0 ) && isblank(line[strlen("intr")]) ) ) {
 			const char *counter = line + 4;
@@ -291,7 +293,7 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 				RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "intr");
 			}
 
-			++matched;
+			seen |= 2;
 		}
 		else if( ( ( strncmp( line, "ctxt", strlen("ctxt" ) ) == 0 ) && isblank(line[strlen("ctxt")]) ) ) {
 			const char *counter = line + 4;
@@ -303,7 +305,7 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 				RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "ctxt");
 			}
 
-			++matched;
+			seen |= 4;
 		}
 		else if( ( ( strncmp( line, "softirq", strlen("softirq" ) ) == 0 ) && isblank(line[strlen("softirq")]) ) ) {
 			const char *counter = line + 7;
@@ -315,14 +317,14 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
 				RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "softirq");
 			}
 
-			++matched;
+			seen |= 8;
 		}
 	}
 
 	fclose(f);
 
-	if( matched == 0 ) {
-		RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "all from 'cpu', 'intr', 'ctxt', 'softirq' missing from '/proc/stat'");
+	if( !(seen & 1) ) {
+		RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "aggregate cpu row missing from /proc/stat");
 	}
 
 	cpu_stats_buf->total = cpu_stats_buf->user + cpu_stats_buf->nice + cpu_stats_buf->kernel + cpu_stats_buf->idle;

@@ -1,0 +1,30 @@
+diff --git a/src/libstatgrab/cpu_stats.c b/src/libstatgrab/cpu_stats.c
+index c137327..bbe9e91 100644
+--- a/src/libstatgrab/cpu_stats.c
++++ b/src/libstatgrab/cpu_stats.c
+@@ -7,0 +8 @@
++ * Local change (2027-01-01): require aggregate CPU ticks and count distinct rows.
+@@ -122 +123 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-	int matched = 0;
++	unsigned seen = 0;
+@@ -258 +259,2 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-	while (matched < 4) {
++	/* The ancillary rows are optional, but repeating one must not end the scan. */
++	while (seen != 15) {
+@@ -282 +284 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-			++matched;
++			seen |= 1;
+@@ -294 +296 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-			++matched;
++			seen |= 2;
+@@ -306 +308 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-			++matched;
++			seen |= 4;
+@@ -318 +320 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-			++matched;
++			seen |= 8;
+@@ -324,2 +326,2 @@ sg_get_cpu_stats_int(sg_cpu_stats *cpu_stats_buf) {
+-	if( matched == 0 ) {
+-		RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "all from 'cpu', 'intr', 'ctxt', 'softirq' missing from '/proc/stat'");
++	if( !(seen & 1) ) {
++		RETURN_WITH_SET_ERROR("cpu", SG_ERROR_PARSE, "aggregate cpu row missing from /proc/stat");
