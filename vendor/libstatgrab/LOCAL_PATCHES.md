@@ -759,6 +759,22 @@ an unmodified Linux kernel emits malformed records.
 
 Local only; not submitted upstream.
 
+### 0044-proc-cpu-aggregate-row.patch (2027-01-01)
+
+`src/libstatgrab/cpu_stats.c` — a clean EOF without the aggregate CPU
+row no longer publishes zero ticks over a valid borrowed or diff sample.
+Track the four distinct row kinds, not the number of matching lines, so
+duplicate rows before scan completion cannot hide later counters.
+Missing ancillary counters remain optional and the existing numeric
+parsers and early exit after all four row kinds are unchanged.
+
+Reproducer: `tests/c/cpu-page-read-errors.sh` supplies ancillary-only
+streams to borrowed, owned and diff readers; `tests/c/cpu-counters.sh`
+repeats each row before all four are present. These are injected proc
+streams, not a claim about an unmodified kernel.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

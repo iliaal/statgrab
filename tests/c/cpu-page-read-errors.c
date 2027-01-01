@@ -121,6 +121,24 @@ int main(int argc, char **argv)
         if (!values(row, count, 100) || opened != 1 || closed != 1) return 2;
     }
 
+    /* A clean EOF without aggregate ticks is not a valid CPU sample, even
+       if ancillary counters (or duplicate rows) were parsed. */
+    if (kind == CPU) {
+        const char *no_cpu[] = {"intr 720\n", "ctxt 840\n", "softirq 960\n",
+            "intr 1\nintr 2\nintr 3\nintr 4\ncpu0 120 240 360 480 600\n"};
+        fixture(no_cpu[cut], 0);
+        count = 99;
+        void *incomplete = collect(api, &count);
+        if (incomplete || count != 0 || sg_get_error() != SG_ERROR_PARSE ||
+            opened != 1 || closed != 1 || faults != 0 || offset != length ||
+            (seeded && !values(row, 1, 100))) {
+            fprintf(stderr, "FAIL: missing aggregate cpu row accepted (api=%d cut=%d seeded=%d)\n",
+                api, cut, seeded);
+            failed = 1;
+        }
+        if (incomplete && api == 1) sg_free_stats_buf(incomplete);
+    }
+
     /* Full lines, partial final lines, and read failures before any data. */
     const char *cpu[] = {"", "cpu 120 240 360 480 600\n", "cpu 120 240",
         "cpu 120 240 360 480 600\nintr 720\nctxt 840\nsoftirq 960"};

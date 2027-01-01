@@ -21,6 +21,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux/Cygwin rejects a CPU snapshot with no aggregate
+  tick row instead of returning zero ticks and replacing the last good sample.
+  Duplicate rows no longer end the scan before the other counters are read;
+  missing ancillary counters remain optional. External builds are unchanged.
+
 - Bundled libstatgrab on Linux skips process rows whose present Uid, Gid or
   context-switch status fields do not supply the required conversions. The
   previous fallback could publish a zero or partially parsed identifier or
