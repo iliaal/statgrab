@@ -1,0 +1,22 @@
+diff --git a/src/libstatgrab/page_stats.c b/src/libstatgrab/page_stats.c
+index bc6ba75..59e67c2 100644
+--- a/src/libstatgrab/page_stats.c
++++ b/src/libstatgrab/page_stats.c
+@@ -7,0 +8 @@
++ * Local change (2027-01-01): require both distinct Linux/Cygwin paging counters.
+@@ -93 +94 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-		unsigned matches = 0;
++		unsigned seen = 0;
+@@ -95 +96,2 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-		while (matches < 2) {
++		/* A repeated counter cannot stand in for the other required field. */
++		while (seen != 3) {
+@@ -109 +111 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-				++matches;
++				seen |= 1;
+@@ -114 +116 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-				++matches;
++				seen |= 2;
+@@ -120 +122 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
+-		if( matches < 2 ) {
++		if( seen != 3 ) {

@@ -1,6 +1,7 @@
 /* Reject failed Linux proc reads without replacing the last good sample. */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,7 +107,7 @@ static const char *good(int next)
 
 int main(int argc, char **argv)
 {
-    if (argc != 5) return 2;
+    if (argc != 5 || !setlocale(LC_ALL, "")) return 2;
     kind = atoi(argv[1]);
     int api = atoi(argv[2]), cut = atoi(argv[3]), seeded = atoi(argv[4]);
     if (sg_init(1) != SG_ERROR_NONE) return 2;
@@ -137,6 +138,33 @@ int main(int argc, char **argv)
             failed = 1;
         }
         if (incomplete && api == 1) sg_free_stats_buf(incomplete);
+    }
+
+    /* Repeated paging counters are not two distinct fields. A clean EOF
+       or a read error after those rows must leave the previous sample intact. */
+    if (kind == PAGE) {
+        const char *duplicate_only[] = {
+            "pgpgin 120\npgpgin 140\n",
+            "pgpgout 240\npgpgout 280\n",
+            "pgpgin 120\npgpgout invalid\npgpgin 140\n",
+            "pgpgout 240\npgpgin invalid\npgpgout 280\n"
+        };
+        for (int read_fault = 0; read_fault <= 1; ++read_fault) {
+            fixture(duplicate_only[cut], read_fault);
+            count = 99;
+            void *incomplete = collect(api, &count);
+            sg_error_details error = {0};
+            sg_get_error_details(&error);
+            if (incomplete || count != 0 || error.error != SG_ERROR_PARSE ||
+                (read_fault && error.errno_value != EIO) ||
+                opened != 1 || closed != 1 || faults != read_fault || offset != length ||
+                (seeded && !values(row, 1, 100))) {
+                fprintf(stderr, "FAIL: duplicate-only paging sample (api=%d cut=%d seeded=%d read_fault=%d)\n",
+                    api, cut, seeded, read_fault);
+                failed = 1;
+            }
+            if (incomplete && api == 1) sg_free_stats_buf(incomplete);
+        }
     }
 
     /* Full lines, partial final lines, and read failures before any data. */
@@ -212,6 +240,31 @@ int main(int argc, char **argv)
     if (!values(row, count, 150) || faults != 0 || closed != 1) {
         fprintf(stderr, "FAIL: clean EOF without final newline changed\n");
         failed = 1;
+    }
+    if (kind == PAGE) {
+        /* Before both distinct counters are present, a successfully converted
+           duplicate keeps the latest value. After both, stop as before. */
+        const char *complete_rows[] = {
+            "pgpgin 120\npgpgin 150\npgpgout 300\n",
+            "pgpgout 240\npgpgout 300\npgpgin 150\n",
+            "pgpgin 150\npgpgin invalid\npgpgout 300\n",
+            "pgpgout 300\npgpgout invalid\npgpgin 150\n",
+            "pgpgin 150\npgpgout 300\npgpgin 999\n",
+            "pgpgout 300\npgpgin 150\npgpgout 999\n"
+        };
+        for (size_t i = 0; i < sizeof(complete_rows) / sizeof(complete_rows[0]); ++i) {
+            fixture(good(0), 0);
+            row = collect(0, &count);
+            if (!values(row, count, 100)) return 2;
+            fixture(complete_rows[i], 1);
+            void *complete_row = collect(api, &count);
+            if (!values(complete_row, count, api == 2 ? 50 : 150) ||
+                opened != 1 || closed != 1 || faults != 0) {
+                fprintf(stderr, "FAIL: complete duplicate paging rows (api=%d fixture=%zu)\n", api, i);
+                failed = 1;
+            }
+            if (complete_row && api == 1) sg_free_stats_buf(complete_row);
+        }
     }
     if (kind == LEGACY) {
         /* A clean EOF with no page row cannot be a successful zero sample. */

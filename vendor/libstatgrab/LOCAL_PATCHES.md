@@ -775,6 +775,24 @@ streams, not a claim about an unmodified kernel.
 
 Local only; not submitted upstream.
 
+### 0045-vmstat-distinct-page-counters.patch (2027-01-01)
+
+`src/libstatgrab/page_stats.c` — require successful conversions of both
+`pgpgin` and `pgpgout` before publishing the local paging sample. Duplicate
+rows seen before both fields are present retain their latest valid value;
+the early stop after both are present and legacy `/proc/stat` fallback
+are unchanged. An incomplete sample or a read error preserves the
+previous borrowed and diff baseline.
+
+Reproducer: `tests/c/cpu-page-read-errors.sh` adds duplicate-only streams
+with clean EOF and read faults for borrowed, owned and diff getters
+with and without a prior sample. Complete streams check repeated and
+malformed duplicates in both orders, and trailing rows after both
+counters are present. These are injected proc streams, not a claim
+about an unmodified Linux kernel.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring
