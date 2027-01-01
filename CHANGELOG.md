@@ -21,6 +21,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux/Cygwin requires both distinct paging counters
+  in `/proc/vmstat`. Repeated `pgpgin` or `pgpgout` rows no longer publish
+  an incomplete snapshot or replace the last good diff baseline. The legacy
+  `/proc/stat` fallback and external builds are unchanged.
+
 - Bundled libstatgrab on Linux/Cygwin rejects a CPU snapshot with no aggregate
   tick row instead of returning zero ticks and replacing the last good sample.
   Duplicate rows no longer end the scan before the other counters are read;

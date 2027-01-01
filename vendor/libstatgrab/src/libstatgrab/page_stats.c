@@ -5,6 +5,7 @@
  * Copyright (C) 2003-2019 Tim Bishop
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
+ * Local change (2027-01-01): require both distinct Linux/Cygwin paging counters.
  * Local change (2026-12-27): reject incomplete proc paging reads and preserve valid samples.
  * 
  * This library is free software; you can redistribute it and/or
@@ -90,9 +91,10 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
 	kstat_close(kc);
 #elif defined(LINUX) || defined(CYGWIN)
 	if ((f = fopen("/proc/vmstat", "r")) != NULL) {
-		unsigned matches = 0;
+		unsigned seen = 0;
 
-		while (matches < 2) {
+		/* A repeated counter cannot stand in for the other required field. */
+		while (seen != 3) {
 			unsigned long long value;
 			char *read_line = fgets(line_buf, sizeof(line_buf), f);
 			if (ferror(f)) {
@@ -106,18 +108,18 @@ sg_get_page_stats_int(sg_page_stats *page_stats_buf){
 			if (strncmp(line_buf, "pgpgin ", 7) == 0 &&
 			    sscanf(line_buf + 7, "%llu", &value) == 1) {
 				page_stats_buf->pages_pagein = value;
-				++matches;
+				seen |= 1;
 			}
 			else if (strncmp(line_buf, "pgpgout ", 8) == 0 &&
 			         sscanf(line_buf + 8, "%llu", &value) == 1) {
 				page_stats_buf->pages_pageout = value;
-				++matches;
+				seen |= 2;
 			}
 		}
 
 		fclose(f);
 
-		if( matches < 2 ) {
+		if( seen != 3 ) {
 			RETURN_WITH_SET_ERROR( "page", SG_ERROR_PARSE, "/proc/vmstat" );
 		}
 	}
