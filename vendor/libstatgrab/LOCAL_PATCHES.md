@@ -793,6 +793,27 @@ about an unmodified Linux kernel.
 
 Local only; not submitted upstream.
 
+### 0046-linux-escaped-mount-paths.patch (2027-01-02)
+
+`src/libstatgrab/disk_stats.c` — Linux mount tables escape whitespace and
+backslashes as four bytes per character. Size the reentrant mount reader's
+buffer for two escaped `PATH_MAX` paths plus filesystem type and initial
+options. Allocate the bounded buffer on the heap rather than enlarging the
+caller's stack; free it on every initialized exit, preserving the error on
+allocation failure and the existing stream-error handling. The collector
+still ignores mount options and does not promise to handle paths that cannot
+be passed to the OS filesystem query. Non-Linux and external builds are
+unchanged.
+
+Reproducer: `tests/c/fs-setmntent.sh` supplies escaped device names and real
+nested directories with spaces, backslashes, tabs and newlines. Compare
+short, over-4096-byte and near-`PATH_MAX` paths (each field and both together)
+through borrowed, owned and diff accessors, with ordinary rows on either
+side. Check allocation failure, stream closure, recovery, bounded buffer
+lifetime and read errors before and after the enlarged buffer fills.
+
+Local only; not submitted upstream.
+
 ## Dropped patches
 
 Released upstream in 0.92.2 with the same code, so dropped when re-vendoring

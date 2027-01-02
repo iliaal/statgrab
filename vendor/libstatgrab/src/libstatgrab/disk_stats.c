@@ -6,6 +6,7 @@
  * Copyright (C) 2003-2013 Adam Sampson
  * Copyright (C) 2012-2019 Jens Rehsack
  *
+ * Local change (2027-01-02): allow escaped Linux mount paths longer than 4096 bytes.
  * Local change (2026-12-30): discard Linux diskstats samples after failed name allocation.
  * Local change (2026-12-29): close mount streams and discard failed filesystem result copies.
  * Local change (2026-12-28): use the built-in filter after interrupted Linux filesystem discovery.
@@ -837,7 +838,16 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 #elif defined(HAVE_GETMNTENT_R) || defined(HAVE_THREADSAFE_GETMNTENT)
 	FILE *f;
 # ifdef HAVE_GETMNTENT_R
+#  if defined(LINUX)
+	/* Linux mount tables encode whitespace and backslashes as four bytes.
+	 * Leave room for both escaped PATH_MAX-sized names, the filesystem
+	 * type and the start of the options (which this collector ignores). */
+	const size_t buf_size = 8 * PATH_MAX + 4096;
+	char *buf;
+#  else
 	char buf[4096];
+	const size_t buf_size = sizeof(buf);
+#  endif
 #  ifdef HAVE_STRUCT_MNTENT
 	struct mntent mp;
 #   ifdef GETMNTENT_R_RETURN_INT
@@ -965,10 +975,21 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
 #define NEED_VECTOR_UPDATE
 
 #undef VECTOR_UPDATE_ERROR_CLEANUP
+# if defined(LINUX) && defined(HAVE_GETMNTENT_R)
+	/* Do not consume tens of KiB of caller stack (e.g. small PHP fibers). */
+	buf = malloc(buf_size);
+	if (buf == NULL) {
+		int alloc_error = errno;
+		endmntent(f);
+		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("disk", SG_ERROR_MALLOC, alloc_error, "mount table buffer");
+	}
+#define VECTOR_UPDATE_ERROR_CLEANUP free(buf); endmntent(f);
+# else
 #define VECTOR_UPDATE_ERROR_CLEANUP endmntent(f);
+# endif
 
 # if defined(HAVE_GETMNTENT_R)
-#  define SG_FS_LOOP_INIT rc = getmntent_r(f, &mp, buf, sizeof(buf))
+#  define SG_FS_LOOP_INIT rc = getmntent_r(f, &mp, buf, buf_size)
 # elif defined(HAVE_THREADSAFE_GETMNTENT)
 #  ifdef HAVE_STRUCT_MNTTAB
 #   define SG_FS_LOOP_INIT rc = getmntent(f, &mp)

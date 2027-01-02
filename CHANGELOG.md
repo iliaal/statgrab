@@ -21,6 +21,11 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- Bundled libstatgrab on Linux keeps mounts with long escaped device or
+  mount paths in `sg_fs_stats()` and `Statgrab::filesystems()`. The bounded
+  mount-table buffer accommodates both paths up to `PATH_MAX` before escaping;
+  external library builds are unchanged.
+
 - `sg_set_valid_filesystems()` and `Statgrab::setValidFilesystems()` leave
   the previous filesystem filter intact when PHP queues a memory-limit
   error while allocating the input pointer array, in bundled and external builds.
