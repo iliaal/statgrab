@@ -1,0 +1,33 @@
+diff --git a/src/libstatgrab/disk_stats.c b/src/libstatgrab/disk_stats.c
+index 598881a..5561641 100644
+--- a/src/libstatgrab/disk_stats.c
++++ b/src/libstatgrab/disk_stats.c
+@@ -8,0 +9 @@
++ * Local change (2027-01-02): allow escaped Linux mount paths longer than 4096 bytes.
+@@ -839,0 +841,7 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
++#  if defined(LINUX)
++	/* Linux mount tables encode whitespace and backslashes as four bytes.
++	 * Leave room for both escaped PATH_MAX-sized names, the filesystem
++	 * type and the start of the options (which this collector ignores). */
++	const size_t buf_size = 8 * PATH_MAX + 4096;
++	char *buf;
++#  else
+@@ -840,0 +849,2 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
++	const size_t buf_size = sizeof(buf);
++#  endif
+@@ -967,0 +978,10 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
++# if defined(LINUX) && defined(HAVE_GETMNTENT_R)
++	/* Do not consume tens of KiB of caller stack (e.g. small PHP fibers). */
++	buf = malloc(buf_size);
++	if (buf == NULL) {
++		int alloc_error = errno;
++		endmntent(f);
++		RETURN_WITH_SET_ERROR_WITH_ERRNO_CODE("disk", SG_ERROR_MALLOC, alloc_error, "mount table buffer");
++	}
++#define VECTOR_UPDATE_ERROR_CLEANUP free(buf); endmntent(f);
++# else
+@@ -968,0 +989 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
++# endif
+@@ -971 +992 @@ sg_get_fs_list_int(sg_vector **fs_stats_vector_ptr) {
+-#  define SG_FS_LOOP_INIT rc = getmntent_r(f, &mp, buf, sizeof(buf))
++#  define SG_FS_LOOP_INIT rc = getmntent_r(f, &mp, buf, buf_size)

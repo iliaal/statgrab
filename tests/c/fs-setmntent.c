@@ -31,6 +31,24 @@ static const char *stream_data = mount_rows;
 static size_t stream_pos, stream_end;
 static int stream_fault, stream_read_errno, stream_close_errno;
 static int stream_opened, stream_closed, stream_hits;
+static void *mount_buffer;
+static int mount_buffer_fail, mount_buffer_hits, mount_buffer_allocs, mount_buffer_frees;
+
+void *__real_malloc(size_t size);
+void *__wrap_malloc(size_t size)
+{
+    if (serve_fixture != 3 || size != 8 * PATH_MAX + 4096)
+        return __real_malloc(size);
+    if (mount_buffer_fail) {
+        ++mount_buffer_hits;
+        errno = ENOMEM;
+        return NULL;
+    }
+    if (mount_buffer) abort();
+    mount_buffer = __real_malloc(size);
+    if (mount_buffer) ++mount_buffer_allocs;
+    return mount_buffer;
+}
 
 static ssize_t mount_read(void *cookie, char *buf, size_t len)
 {
@@ -101,7 +119,8 @@ static int mount_check(int api, int fault, size_t end, int read_error, int close
     sg_error err = sg_get_error();
     int saved_errno = sg_get_error_errno();
     int expected = read_error ? read_error : EIO;
-    int ok = stream_opened == 1 && stream_closed == 1 &&
+    int ok = stream_opened == 1 && stream_closed == 1 && !mount_buffer &&
+        mount_buffer_allocs == mount_buffer_frees &&
         (fault ? stream_hits > 0 && !fs && !count &&
                  err == SG_ERROR_DISKINFO && saved_errno == expected
                : !stream_hits && mount_valid(fs, count) && err == SG_ERROR_NONE);
@@ -132,27 +151,145 @@ static int check_mount_stream_errors(void)
     /* glibc may return the parsed prefix of a long mount line even after
      * discarding its tail fails. Fail once, then report EOF, so clearing
      * errno while processing that entry would hide the original EINTR. */
-    char oversized[8300];
-    for (int excluded = 0; excluded <= 1; ++excluded) {
-        const char *prefix = excluded ? "excluded / ignoredfs rw,lowerdir=" :
-            "dev-a / samplefs rw,lowerdir=";
-        size_t n = strlen(prefix);
-        memcpy(oversized, prefix, n);
-        memset(oversized + n, 'x', 8200 - n);
-        const char *tail = excluded ? "\ndev-a / samplefs rw 0 0\ndev-b / samplefs rw 0 0\n" :
-            "\ndev-b / samplefs rw 0 0\n";
-        memcpy(oversized + 8200, tail, strlen(tail));
-        size_t full = 8200 + strlen(tail);
-        stream_data = oversized;
-        for (int api = 0; api < 3; ++api) {
-            bad |= mount_check(api, 0, full, 0, 0);
-            bad |= mount_check(api, 2, 4095, EINTR, 0);
-            bad |= mount_check(api, 2, 4095, EINTR, EINVAL);
-            bad |= mount_check(api, 2, 4095, 0, 0);
-            bad |= mount_check(api, 0, full, 0, 0);
+    const size_t long_options[] = {8200, 8 * PATH_MAX + 8192};
+    for (size_t shape = 0; shape < sizeof(long_options) / sizeof(long_options[0]); ++shape) {
+        size_t end_of_options = long_options[shape];
+        char *oversized = malloc(end_of_options + 100);
+        if (!oversized) abort();
+        for (int excluded = 0; excluded <= 1; ++excluded) {
+            const char *prefix = excluded ? "excluded / ignoredfs rw,lowerdir=" :
+                "dev-a / samplefs rw,lowerdir=";
+            size_t n = strlen(prefix);
+            memcpy(oversized, prefix, n);
+            memset(oversized + n, 'x', end_of_options - n);
+            const char *tail = excluded ? "\ndev-a / samplefs rw 0 0\ndev-b / samplefs rw 0 0\n" :
+                "\ndev-b / samplefs rw 0 0\n";
+            memcpy(oversized + end_of_options, tail, strlen(tail));
+            size_t full = end_of_options + strlen(tail);
+            size_t cut = shape ? 8 * PATH_MAX + 4095 : 4095;
+            stream_data = oversized;
+            for (int api = 0; api < 3; ++api) {
+                bad |= mount_check(api, 0, full, 0, 0);
+                bad |= mount_check(api, 2, cut, EINTR, 0);
+                bad |= mount_check(api, 2, cut, EINTR, EINVAL);
+                bad |= mount_check(api, 2, cut, 0, 0);
+                bad |= mount_check(api, 0, full, 0, 0);
+            }
+            stream_data = mount_rows;
         }
-        stream_data = mount_rows;
+        free(oversized);
     }
+    return bad;
+}
+
+
+static int check_mount_buffer_allocation(void)
+{
+    int bad = 0;
+    serve_fixture = 3;
+    stream_data = mount_rows;
+    stream_end = sizeof(mount_rows) - 1;
+    stream_fault = stream_read_errno = 0;
+    stream_close_errno = EINVAL;
+    for (int api = 0; api < 3; ++api) {
+        stream_opened = stream_closed = stream_hits = mount_buffer_hits = 0;
+        mount_buffer_fail = 1;
+        size_t count = 99;
+        sg_fs_stats *rows = mount_collect(api, &count);
+        mount_buffer_fail = 0;
+        int ok = !rows && count == 0 && sg_get_error() == SG_ERROR_MALLOC &&
+            sg_get_error_errno() == ENOMEM && mount_buffer_hits == 1 &&
+            stream_opened == 1 && stream_closed == 1 && !stream_hits && !mount_buffer;
+        printf("%s mount buffer allocation api=%d hit=%d\n", ok ? "PASS" : "FAIL", api, mount_buffer_hits);
+        if (api == 1 && rows) sg_free_stats_buf(rows);
+        bad |= !ok;
+        bad |= mount_check(api, 0, stream_end, 0, EINVAL);
+    }
+    for (int count = 200; count <= 400; count *= 2) {
+        int before = mount_buffer_allocs;
+        for (int i = 0; i < count; ++i) {
+            size_t rows_count = 0;
+            const sg_fs_stats *rows = sg_get_fs_stats(&rows_count);
+            if (!mount_valid(rows, rows_count) || mount_buffer) bad = 1;
+        }
+        int ok = !mount_buffer && mount_buffer_allocs - before == count && mount_buffer_allocs == mount_buffer_frees;
+        printf("%s mount buffer lifetime %d calls (%d allocs, %d outstanding)\n",
+            ok ? "PASS" : "FAIL", count, mount_buffer_allocs - before, mount_buffer_allocs - mount_buffer_frees);
+        bad |= !ok;
+    }
+    return bad;
+}
+
+
+/* The kernel escapes spaces, tabs, newlines and backslashes in mount paths.
+ * Use real statvfs-able directories rather than mocking the filesystem query. */
+static int check_long_mount_paths(void)
+{
+    char path[PATH_MAX] = "/tmp/statgrab-mount-XXXXXX";
+    size_t levels[32], depth = 0;
+    if (!mkdtemp(path)) return 1;
+    size_t len = strlen(path);
+    int bad = 0;
+    for (int level = 0; level < 17; ++level) {
+        size_t component = PATH_MAX - len - 2;
+        if (component > 240) component = 240;
+        levels[depth++] = len;
+        path[len++] = '/';
+        for (size_t i = 0; i < component; ++i)
+            path[len++] = i % 4 == 0 ? ' ' : i % 4 == 1 ? '\\' : i % 8 == 2 ? '\t' : i % 4 == 2 ? '\n' : ' ';
+        path[len] = 0;
+        if (mkdir(path, 0700)) {
+            path[levels[--depth]] = 0;
+            bad = 1;
+            break;
+        }
+        if (level != 0 && level != 6 && level != 16) continue;
+        for (int shape = 0; shape < 3; ++shape) {
+            const char *device = shape == 1 ? "dev-long" : path;
+            const char *mount = shape == 0 ? "/" : path;
+            char *encoded = NULL;
+            size_t encoded_len = 0;
+            FILE *output = open_memstream(&encoded, &encoded_len);
+            if (!output) abort();
+            struct mntent entry = {(char *)device, (char *)mount, "samplefs", "rw", 0, 0};
+            struct mntent first = {"dev-a", "/", "samplefs", "rw", 0, 0};
+            struct mntent last = {"dev-b", "/", "samplefs", "rw", 0, 0};
+            if (addmntent(output, &first) || addmntent(output, &entry) ||
+                addmntent(output, &last) || fclose(output)) abort();
+            stream_data = encoded;
+            stream_end = encoded_len;
+            stream_fault = stream_read_errno = stream_close_errno = 0;
+            serve_fixture = 3;
+            for (int api = 0; api < 3; ++api) {
+                stream_opened = stream_closed = stream_hits = 0;
+                size_t count = 99;
+                sg_fs_stats *rows = mount_collect(api, &count);
+                int named = 0, controls = 0;
+                for (size_t i = 0; rows && i < count; ++i) {
+                    const sg_fs_stats *row = &rows[i];
+                    if (strcmp(row->fs_type, "samplefs")) continue;
+                    named += !strcmp(row->device_name, device) &&
+                        !strcmp(row->device_canonical, device) && !strcmp(row->mnt_point, mount);
+                    controls |= !strcmp(row->mnt_point, "/") && !strcmp(row->device_name, "dev-a") ? 1 : 0;
+                    controls |= !strcmp(row->mnt_point, "/") && !strcmp(row->device_name, "dev-b") ? 2 : 0;
+                }
+                int ok = rows && count == 3 && named == 1 && controls == 3 &&
+                    sg_get_error() == SG_ERROR_NONE && stream_opened == 1 && stream_closed == 1 &&
+                    !stream_hits && !mount_buffer && mount_buffer_allocs == mount_buffer_frees;
+                printf("%s escaped mount level=%d shape=%d api=%d bytes=%zu rows=%zu\n",
+                    ok ? "PASS" : "FAIL", level, shape, api, encoded_len, count);
+                if (api == 1 && rows) sg_free_stats_buf(rows);
+                bad |= !ok;
+            }
+            free(encoded);
+            stream_data = mount_rows;
+        }
+    }
+    while (depth) {
+        if (rmdir(path)) bad = 1;
+        path[levels[--depth]] = 0;
+    }
+    if (rmdir(path)) bad = 1;
     return bad;
 }
 
@@ -206,6 +343,10 @@ void *__wrap_realloc(void *ptr, size_t size)
 
 void __wrap_free(void *ptr)
 {
+    if (ptr && ptr == mount_buffer) {
+        mount_buffer = NULL;
+        ++mount_buffer_frees;
+    }
 	if (ptr != NULL) {
 		for (size_t i = 0; i < sizeof(replacement_allocs) / sizeof(replacement_allocs[0]); ++i) {
 			if (replacement_allocs[i] == ptr) {
@@ -370,6 +511,10 @@ int main(void)
 		}
 	}
 	if (sg_set_valid_filesystems(selected) != SG_ERROR_NONE || check_mount_stream_errors())
+		rc = 1;
+	if (check_mount_buffer_allocation())
+		rc = 1;
+	if (check_long_mount_paths())
 		rc = 1;
 	/* Symlinks named like the fixture's device names sit in the working
 	 * directory; neither may be followed. */
