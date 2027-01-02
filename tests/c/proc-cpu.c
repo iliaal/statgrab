@@ -26,8 +26,8 @@ static char stat_text[256];
 FILE *__wrap_fopen(const char *path, const char *mode)
 {
 	if (strcmp(path, "/proc/uptime") == 0) {
-		/* fmemopen() of zero bytes returned NULL in the ubuntu-22.04
-		 * ASan job, so the empty file comes from /dev/null. */
+		/* Use a real empty stream rather than depending on zero-length
+		 * fmemopen() behavior in sanitizer builds. */
 		if (uptime_text[0] == '\0') {
 			return __real_fopen("/dev/null", mode);
 		}
