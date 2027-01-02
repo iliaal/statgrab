@@ -856,6 +856,11 @@ static void php_sg_set_valid_filesystems(zval *return_value, zval *zfs)
 
 	/* libstatgrab copies the strings from this NULL-terminated array. */
 	const char **buf = (const char **)safe_emalloc(sizeof(const char *), n + 1, 0);
+	/* A deferred memory-limit error must not commit the new global list. */
+	if (UNEXPECTED(PHP_SG_HAS_OOM())) {
+		efree(buf);
+		RETURN_FALSE;
+	}
 	size_t i = 0;
 
 	zval *entry;
