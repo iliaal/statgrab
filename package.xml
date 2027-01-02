@@ -148,6 +148,7 @@ See CHANGELOG.md for the full list.
 <file name="038-process-row-lifetime.phpt" role="test" />
 <file name="039-process-resident.phpt" role="test" />
 <file name="040-process-title-arguments.phpt" role="test" />
+<file name="041-set-valid-filesystems-delayed-oom.phpt" role="test" />
 <file name="zts-valid-filesystems.sh" role="test" />
 <file name="zts-fs-stall.sh" role="test" />
 <file name="zts-stale-error.sh" role="test" />

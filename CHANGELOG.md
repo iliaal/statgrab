@@ -21,6 +21,9 @@ this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- `sg_set_valid_filesystems()` and `Statgrab::setValidFilesystems()` leave
+  the previous filesystem filter intact when PHP queues a memory-limit
+  error while allocating the input pointer array, in bundled and external builds.
 - Bundled libstatgrab on Linux/Cygwin requires both distinct paging counters
   in `/proc/vmstat`. Repeated `pgpgin` or `pgpgout` rows no longer publish
   an incomplete snapshot or replace the last good diff baseline. The legacy
